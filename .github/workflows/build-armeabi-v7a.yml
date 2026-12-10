@@ -1,23 +1,17 @@
-name: Build ImbaTok (armeabi-v7a)
+name: Build ImbaTok
 
-# The universal armeabi-v7a TikTok apk is ~350 MB and does not live in git.
-# Upload it once as an asset of a release (any tag, e.g. "base"), then run this
-# workflow and give it the asset's name and tag.
 on:
   workflow_dispatch:
     inputs:
       base_tag:
-        description: "Release tag that holds the TikTok armeabi-v7a apk"
+        description: "Release tag that holds the base TikTok apk"
         default: "base"
       base_asset:
         description: "File name of that apk"
-        default: "tiktok-47.2.41-armeabi-v7a.apk"
+        default: "tiktok-47-2-41.apk"
       base_url:
         description: "Optional direct URL to download the base TikTok apk"
         default: ""
-      survey:
-        description: "Only list the patches that no longer fit (no apk is made)"
-        default: "false"
       base_sha256:
         description: "Optional sha256 of the base apk to verify"
         default: ""
@@ -31,10 +25,13 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
+        with:
+          python-version: "3.12"
       - name: Fetch base apk
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,54 +47,21 @@ jobs:
             echo "${{ inputs.base_sha256 }}  base.apk" | sha256sum -c -
           fi
           unzip -l base.apk | grep -E "lib/(armeabi-v7a|arm64-v8a)/" | awk '{print $4}' | cut -d/ -f1-2 | sort | uniq -c
-      - name: Restore disassembly cache
-        id: dexcache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/imbatok-dex
-          key: dexpieces-${{ inputs.base_asset }}-v1
       - name: Python dependencies
         run: pip install pillow bsdiff4
-      - name: Build
-        env:
-          IMBATOK_SURVEY: ${{ inputs.survey == 'true' && '1' || '' }}
+      - name: Build ImbaTok APK
         run: |
           set -o pipefail
           mkdir -p build
-          bash build.sh base.apk -o build/imbatok-armeabi-v7a.apk 2>&1 | tee build/build.log
-      - name: Save disassembly cache
-        if: always() && steps.dexcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cache/imbatok-dex
-          key: dexpieces-${{ inputs.base_asset }}-v1
-      - name: Extract smali for reading
-        if: always()
-        run: python3 ci/extract_smali.py ci/queries.txt | tee build/extract.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smali-extract
-          path: build/extract
-          if-no-files-found: ignore
+          bash build.sh base.apk -o build/imbatok.apk 2>&1 | tee build/build.log
       - name: Check ABI is intact
         run: |
-          unzip -l build/imbatok-armeabi-v7a.apk | grep -q "lib/armeabi-v7a/" || { echo "no armeabi-v7a libs in result"; exit 1; }
-          ls -l build/imbatok-armeabi-v7a.apk
+          unzip -l build/imbatok.apk | grep -Eq "lib/(arm64-v8a|armeabi-v7a)/" || { echo "no native libs in result"; exit 1; }
+          ls -lh build/imbatok.apk
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(cat VERSION)
-          tag="v$v-armeabi-v7a"
-          gh release create "$tag" build/imbatok-armeabi-v7a.apk --title "ImbaTok $v (armeabi-v7a)" --notes "ImbaTok $(cat VERSION-NAME), built from a TikTok armeabi-v7a base." || gh release upload "$tag" build/imbatok-armeabi-v7a.apk --clobber
-      - uses: actions/upload-artifact@v4
-        with:
-          name: imbatok-armeabi-v7a
-          path: build/imbatok-armeabi-v7a.apk
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: build-log
-          path: build/build.log
-          if-no-files-found: ignore
+          tag="v$v"
+          gh release create "$tag" build/imbatok.apk --title "ImbaTok $v" --notes "ImbaTok $v ($(cat VERSION-NAME))" || gh release upload "$tag" build/imbatok.apk --clobber
