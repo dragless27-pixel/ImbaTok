@@ -351,6 +351,11 @@ class Build:
         self.tools.sign(self.out_path, self.keystore, self.keystore_alias,
                         self.keystore_password, self.key_password)
 
+        self.say("Validating APK")
+        from . import validate as validate_module
+        for line in validate_module.validate_apk(self.out_path):
+            self.detail(line)
+
         self.say("Done in %.0f s: %s" % (time.time() - self.started, self.out_path))
         return self.out_path
 
@@ -658,7 +663,7 @@ class Build:
     ]
 
     ICON_PACKAGE = 0x30
-    ICON_LAYER_PACKAGE = 0x32
+    ICON_LAYER_PACKAGE = 0x33
     ICON_ALIAS = "com.imbatok.mod.Icon"
 
     def _default_icon_png(self) -> str:

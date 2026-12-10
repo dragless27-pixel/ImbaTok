@@ -151,6 +151,32 @@ public final class Feed {
         if(!(post instanceof Aweme))return false;
         return ((Aweme)post).isAd() || Boolean.TRUE.equals(NativeRead.field(post,"_isAd"));
     }
+    private static boolean isLiveItem(Object item, Object post) {
+        if (post instanceof Aweme && isLive((Aweme) post)) return true;
+        if (item == null || item instanceof Aweme) return false;
+        try {
+            if (NativeRead.get(item, "getLiveRoom") != null) return true;
+            if (NativeRead.get(item, "getRoomFeedCellStruct") != null) return true;
+            if (NativeRead.get(item, "getLiveCard") != null) return true;
+            if (Boolean.TRUE.equals(NativeRead.get(item, "isLive"))) return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isSuggestionItem(Object item, Object post) {
+        Object target = post != null ? post : item;
+        if (target == null) return false;
+        if (target instanceof Aweme && mine((Aweme) target)) return false;
+        if (socialRepost(target)) return false;
+        if (suggestion(target)) return true;
+        if (item != null && item != target) {
+            if (NativeRead.number(NativeRead.get(item, "getRecommendCardType")) > 0) return true;
+            if (NativeRead.get(item, "getRecommendUsers") != null) return true;
+        }
+        return NativeRead.get(target, "getRecommendUsers") != null && !(target instanceof Aweme);
+    }
+
     /** Native getter/ingress hook: filters ads, Popular Live blocks, and You Might Like cards cleanly without leaving gaps. */
     public static List withoutAds(List items){
         if(items==null || !isEnabled())return items;
@@ -162,8 +188,8 @@ public final class Feed {
             Object post=item instanceof Aweme?item:NativeRead.get(item,"getAweme");
             boolean card=!(item instanceof Aweme) && (NativeRead.get(item,"getPreciseAd")!=null || NativeRead.get(item,"getAiAdCard")!=null);
             boolean drop = advert(post) || card;
-            if (!drop && hideLive && post instanceof Aweme && isLive((Aweme) post)) drop = true;
-            if (!drop && hideSuggestions && post != null && suggestion(post)) drop = true;
+            if (!drop && hideLive && isLiveItem(item, post)) drop = true;
+            if (!drop && hideSuggestions && isSuggestionItem(item, post)) drop = true;
             if(drop){if(kept==null){kept=new ArrayList(items.size());kept.addAll(items.subList(0,i));}}
             else if(kept!=null)kept.add(item);
         }
@@ -220,14 +246,14 @@ public final class Feed {
         return out;
     }
 
-    /** A page of posts without the ones nobody asked to see. */
+    /** A page of posts without the ones nobody asked to see (uses in-memory cache; zero disk I/O on scroll). */
     private static List without(List items) {
         if (items == null) return items;
-        boolean ads=isEnabled();SharedPreferences options=prefs();
-        boolean live=options!=null && options.getBoolean(KEY_LIVE,false);
-        boolean photos=options!=null && options.getBoolean(KEY_PHOTOS,false);
-        boolean stories=options!=null && options.getBoolean(KEY_STORIES,false);
-        boolean suggestions=options!=null && options.getBoolean(KEY_SUGGESTIONS,false);
+        boolean ads = isEnabled();
+        boolean live = hides(KEY_LIVE);
+        boolean photos = hides(KEY_PHOTOS);
+        boolean stories = hides(KEY_STORIES);
+        boolean suggestions = hides(KEY_SUGGESTIONS);
         boolean authors=!FeedBlacklist.items().isEmpty() || !FeedBlacklist.cards().isEmpty();
         // a hashtag somebody blocked is a reason to look at the page too
         boolean others=!Tags.all().isEmpty();
@@ -239,10 +265,12 @@ public final class Feed {
             int out=0,index=0;
             List kept=null;
             for(Object item:items) {
-                boolean extra=item instanceof Aweme && ((stories && !socialRepost(item) && Boolean.TRUE.equals(NativeRead.get(item,"getIsTikTokStory")))
-                        || (suggestions && suggestion(item))
+                Object post = item instanceof Aweme ? item : NativeRead.get(item, "getAweme");
+                boolean extra=(item instanceof Aweme && ((stories && !socialRepost(item) && Boolean.TRUE.equals(NativeRead.get(item,"getIsTikTokStory")))
                         || (authors && FeedBlacklist.hides(item))
-                        || (dated && outOfDates((Aweme)item)));
+                        || (dated && outOfDates((Aweme)item))))
+                        || (live && isLiveItem(item, post))
+                        || (suggestions && isSuggestionItem(item, post));
                 if(extra || unwanted(item,ads,live,photos)) {
                     if(kept==null){kept=new ArrayList(items.size());kept.addAll(items.subList(0,index));}
                     out++;

@@ -20,7 +20,7 @@ resources do not resolve rather than that eight thousand shift.
 from __future__ import annotations
 
 import struct
-from typing import Dict, List
+from typing import Dict, List, Set, Tuple
 
 RES_TABLE = 0x0002
 RES_STRING_POOL = 0x0001
@@ -30,6 +30,31 @@ RES_TABLE_TYPE_SPEC = 0x0202
 
 TYPE_STRING = 0x03
 UTF8_FLAG = 1 << 8
+ACONFIGURATION_VERSION = 0x0400
+
+
+def _existing_packages(data: bytes) -> Tuple[Set[int], Set[str]]:
+    """Return all package IDs and package names currently inside `resources.arsc`."""
+    kind, header_size, total_size = struct.unpack_from("<HHI", data, 0)
+    if kind != RES_TABLE:
+        raise ValueError("not a resource table")
+    ids: Set[int] = set()
+    names: Set[str] = set()
+    pos = header_size
+    limit = min(len(data), total_size)
+    while pos + 8 <= limit:
+        ctype, _chdr, csize = struct.unpack_from("<HHI", data, pos)
+        if csize < 8:
+            break
+        if ctype == RES_TABLE_PACKAGE and pos + 268 <= limit:
+            pkg_id = struct.unpack_from("<I", data, pos + 8)[0]
+            raw_name = data[pos + 12 : pos + 268]
+            pkg_name = raw_name.decode("utf-16-le", "replace").split("\x00", 1)[0]
+            ids.add(pkg_id)
+            if pkg_name:
+                names.add(pkg_name)
+        pos += csize
+    return ids, names
 
 
 def add_files(data: bytes, package_id: int, type_name: str,
@@ -43,6 +68,11 @@ def add_files(data: bytes, package_id: int, type_name: str,
     table_kind, table_header, table_size = struct.unpack_from("<HHI", data, 0)
     if table_kind != RES_TABLE:
         raise ValueError("not a resource table")
+    existing_ids, existing_names = _existing_packages(data)
+    if package_id in existing_ids:
+        raise ValueError("duplicate package id 0x%02X in resources.arsc" % package_id)
+    if package_name in existing_names:
+        raise ValueError("duplicate package name %r in resources.arsc" % package_name)
     package_count = struct.unpack_from("<I", data, 8)[0]
 
     paths = [path for _name, path in names_and_paths]
@@ -61,7 +91,7 @@ def add_files(data: bytes, package_id: int, type_name: str,
 
 
 def add_adaptive_icons(data: bytes, package_id: int,
-                       names_and_paths: List[tuple]) -> bytes:
+                       names_and_paths: List[tuple], package_name: str = "imbatok") -> bytes:
     """Add mipmaps with a PNG default and an adaptive XML value on API 26+.
 
     Each tuple is (resource name, legacy PNG path, adaptive XML or PNG path).
@@ -70,6 +100,11 @@ def add_adaptive_icons(data: bytes, package_id: int,
     kind, header, _size = struct.unpack_from("<HHI", data, 0)
     if kind != RES_TABLE or not names_and_paths:
         raise ValueError("not a resource table or no icons")
+    existing_ids, existing_names = _existing_packages(data)
+    if package_id in existing_ids:
+        raise ValueError("duplicate package id 0x%02X in resources.arsc" % package_id)
+    if package_name in existing_names:
+        raise ValueError("duplicate package name %r in resources.arsc" % package_name)
     package_count = struct.unpack_from("<I", data, 8)[0]
     paths = [row[1] for row in names_and_paths] + [row[2] for row in names_and_paths]
     grown, first = _append_strings(data, header, paths)
@@ -78,6 +113,7 @@ def add_adaptive_icons(data: bytes, package_id: int,
         package_id, [row[0] for row in names_and_paths],
         list(range(first, first + count)),
         list(range(first + count, first + 2 * count)),
+        package_name=package_name,
     )
     out = bytearray(grown)
     out.extend(package)
@@ -87,17 +123,17 @@ def add_adaptive_icons(data: bytes, package_id: int,
 
 
 def _package_adaptive(package_id: int, keys: List[str], legacy: List[int],
-                      adaptive: List[int]) -> bytes:
+                      adaptive: List[int], package_name: str = "imbatok") -> bytes:
     type_pool = _pool(["mipmap"])
     key_pool = _pool(keys)
-    body = type_pool + key_pool + _spec(len(keys))
+    body = type_pool + key_pool + _spec(len(keys), flags=ACONFIGURATION_VERSION)
     body += _type(len(keys), legacy) + _type(len(keys), adaptive, sdk=26)
     header_size = 288
     head = bytearray(header_size)
     struct.pack_into("<HHI", head, 0, RES_TABLE_PACKAGE, header_size,
                      header_size + len(body))
     struct.pack_into("<I", head, 8, package_id)
-    name = "imbatok".encode("utf-16-le")
+    name = package_name.encode("utf-16-le")
     head[12:12 + len(name)] = name
     struct.pack_into("<4I", head, 268,
                      header_size, 1, header_size + len(type_pool), len(keys))
@@ -213,7 +249,7 @@ def _pool(strings: List[str]) -> bytes:
     return bytes(head) + bytes(offsets) + bytes(body)
 
 
-def _spec(count: int) -> bytes:
+def _spec(count: int, flags: int = 0) -> bytes:
     header_size = 16
     size = header_size + 4 * count
     out = bytearray(size)
@@ -221,7 +257,7 @@ def _spec(count: int) -> bytes:
     out[8] = 1          # type id
     struct.pack_into("<I", out, 12, count)
     for i in range(count):
-        struct.pack_into("<I", out, header_size + 4 * i, 0)
+        struct.pack_into("<I", out, header_size + 4 * i, flags)
     return bytes(out)
 
 
@@ -233,9 +269,9 @@ def _type(count: int, string_indexes: List[int], sdk: int = 0) -> bytes:
 
     entries = bytearray()
     offsets = bytearray()
-    for index in string_indexes:
+    for key_idx, index in enumerate(string_indexes):
         offsets.extend(struct.pack("<I", len(entries)))
-        entries.extend(struct.pack("<HHI", 8, 0, 0))        # size, flags, key
+        entries.extend(struct.pack("<HHI", 8, 0, key_idx))   # size, flags, key
         entries.extend(struct.pack("<HBBI", 8, 0, TYPE_STRING, index))
 
     header_size = 20 + len(config)

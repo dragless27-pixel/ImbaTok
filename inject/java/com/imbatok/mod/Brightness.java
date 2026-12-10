@@ -78,6 +78,7 @@ public final class Brightness {
 
     /** What TikTok's player asks before choosing a rendition: whether HDR ones are left out. */
     public static boolean flat() {
+        if (PerformanceMode.isUltraQuality()) return false;
         return isEnabled();
     }
 

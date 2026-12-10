@@ -55,6 +55,8 @@ public final class PerformanceMode {
             ctx.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE)
                     .edit().putInt(KEY_MODE, mode).apply();
         }
+        Flags.forget();
+        MotionBlur.reload();
         GlassBackdrop.changed();
         FeedRail.restyle();
     }

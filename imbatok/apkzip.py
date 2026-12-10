@@ -24,6 +24,7 @@ CENTRAL_SIG = 0x02014B50
 EOCD_SIG = 0x06054B50
 
 ALIGNMENT = 4
+PAGE_ALIGNMENT = 16384  # 16 KB page alignment for uncompressed .so on Android 15-17
 
 # the old signature, which is about to stop being true
 SIGNATURE_FILES = (".SF", ".RSA", ".DSA", ".EC")
@@ -183,8 +184,9 @@ class Apk:
 
                 pad = 0
                 if entry.method == STORED:
+                    align = PAGE_ALIGNMENT if entry.name.endswith(".so") else ALIGNMENT
                     at = out.tell() + 30 + len(name)
-                    pad = (-at) % ALIGNMENT
+                    pad = (-at) % align
 
                 offsets.append(out.tell())
                 out.write(

@@ -5937,7 +5937,8 @@ public class SettingsActivity extends Activity {
             if (insets == null) return 0;
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 return insets.getInsets(
-                        android.view.WindowInsets.Type.navigationBars()).bottom;
+                        android.view.WindowInsets.Type.navigationBars()
+                                | android.view.WindowInsets.Type.displayCutout()).bottom;
             }
             return insets.getStableInsetBottom();
         } catch (Throwable ignored) {
@@ -5952,7 +5953,8 @@ public class SettingsActivity extends Activity {
             if (insets != null) {
                 top = android.os.Build.VERSION.SDK_INT >= 30
                         ? insets.getInsets(
-                                android.view.WindowInsets.Type.statusBars()).top
+                                android.view.WindowInsets.Type.statusBars()
+                                        | android.view.WindowInsets.Type.displayCutout()).top
                         : insets.getStableInsetTop();
             }
             if (top > 0) return top;

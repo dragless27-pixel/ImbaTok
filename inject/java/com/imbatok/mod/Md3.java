@@ -836,6 +836,7 @@ final class Md3 {
                 feedTabs = new WeakReference<ViewGroup>(strip);
                 feedChosen = -2;
             }
+            springFeedPill(strip, true, chosenIn(strip));
         }
 
         /** The strip of tabs under a profile: a capsule, a pill on the chosen tab, and no line under it. */
@@ -895,6 +896,10 @@ final class Md3 {
         }
     }
 
+    private static final int SPRING_PAGER_TAG = 0x4D617269;
+    private static final java.util.WeakHashMap<Class<?>, java.lang.reflect.Method> PAGER_LISTENER_METHOD =
+            new java.util.WeakHashMap<Class<?>, java.lang.reflect.Method>();
+
     /** Liquid Glass spring-physics morphing pill for the top feed tabs ("Рекомендации / Подписки / ..."). */
     private static void springFeedPill(ViewGroup strip, boolean on, int chosen) {
         if (!on) {
@@ -907,7 +912,89 @@ final class Md3 {
             pill = new SpringTabPill(strip);
             strip.setBackground(pill);
         }
-        pill.moveTo(chosen);
+        attachFeedPager(strip, pill);
+        if (chosen >= 0) pill.moveTo(chosen);
+    }
+
+    /** Locate the horizontal ViewPager paired with `strip` and mirror live scroll offsets onto `pill`. */
+    private static void attachFeedPager(ViewGroup strip, final SpringTabPill pill) {
+        try {
+            Object existing = strip.getTag(SPRING_PAGER_TAG);
+            if (existing instanceof WeakReference) {
+                Object ref = ((WeakReference<?>) existing).get();
+                if (ref instanceof View && ((View) ref).isAttachedToWindow()) return;
+            }
+            View pager = findHorizontalPager(strip);
+            if (pager == null) return;
+            Class<?> type = pager.getClass();
+            java.lang.reflect.Method addMethod;
+            synchronized (PAGER_LISTENER_METHOD) {
+                addMethod = PAGER_LISTENER_METHOD.get(type);
+                if (addMethod == null && !PAGER_LISTENER_METHOD.containsKey(type)) {
+                    for (java.lang.reflect.Method m : type.getMethods()) {
+                        String n = m.getName();
+                        if (("addOnPageChangeListener".equals(n) || "setOnPageChangeListener".equals(n))
+                                && m.getParameterTypes().length == 1
+                                && m.getParameterTypes()[0].isInterface()) {
+                            addMethod = m;
+                            break;
+                        }
+                    }
+                    PAGER_LISTENER_METHOD.put(type, addMethod);
+                }
+            }
+            if (addMethod == null) return;
+            Class<?> listenerIface = addMethod.getParameterTypes()[0];
+            final WeakReference<SpringTabPill> pillRef = new WeakReference<SpringTabPill>(pill);
+            Object proxy = java.lang.reflect.Proxy.newProxyInstance(
+                    listenerIface.getClassLoader(),
+                    new Class<?>[]{listenerIface},
+                    new java.lang.reflect.InvocationHandler() {
+                        @Override
+                        public Object invoke(Object obj, java.lang.reflect.Method method, Object[] args) {
+                            SpringTabPill p = pillRef.get();
+                            if (p == null) return null;
+                            String name = method.getName();
+                            if ("onPageScrolled".equals(name) && args != null && args.length >= 2) {
+                                int pos = ((Number) args[0]).intValue();
+                                float offset = ((Number) args[1]).floatValue();
+                                p.onScrolled(pos, offset);
+                            } else if ("onPageSelected".equals(name) && args != null && args.length >= 1) {
+                                int pos = ((Number) args[0]).intValue();
+                                p.moveTo(pos);
+                            }
+                            return null;
+                        }
+                    });
+            addMethod.invoke(pager, proxy);
+            strip.setTag(SPRING_PAGER_TAG, new WeakReference<View>(pager));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static View findHorizontalPager(ViewGroup strip) {
+        android.view.ViewParent p = strip.getParent();
+        for (int up = 0; up < 6 && p instanceof ViewGroup; up++) {
+            ViewGroup parent = (ViewGroup) p;
+            View found = scanHorizontalPager(parent, 0, strip);
+            if (found != null) return found;
+            p = parent.getParent();
+        }
+        return null;
+    }
+
+    private static View scanHorizontalPager(View view, int depth, View skip) {
+        if (view == null || view == skip || depth > 5) return null;
+        String name = view.getClass().getName();
+        if (name.contains("ViewPager") && !name.contains("Vertical")) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) view;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View found = scanHorizontalPager(g.getChildAt(i), depth + 1, skip);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static final class SpringTabPill extends Drawable implements android.view.Choreographer.FrameCallback {
@@ -915,13 +1002,48 @@ final class Md3 {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF box = new RectF();
+        private LiveGlass liveGlass;
+        private boolean liveFailed;
+        private android.graphics.LinearGradient rimShader;
+        private float shaderL = -1f, shaderT = -1f, shaderR = -1f, shaderB = -1f;
+        private boolean shaderDark;
         private float curX, curW, velX, velW, targetX, targetW;
         private long lastNs;
-        private boolean initialized, running;
+        private boolean initialized, running, scrolling;
 
         SpringTabPill(ViewGroup strip) {
             this.host = new WeakReference<ViewGroup>(strip);
             rim.setStyle(Paint.Style.STROKE);
+        }
+
+        void onScrolled(int position, float offset) {
+            ViewGroup strip = host.get();
+            if (strip == null) return;
+            int count = strip.getChildCount();
+            if (position < 0 || position >= count) return;
+            View a = strip.getChildAt(position);
+            if (a.getWidth() <= 0) return;
+            View b = position + 1 < count ? strip.getChildAt(position + 1) : a;
+            float d = strip.getResources().getDisplayMetrics().density;
+            float padX = 2f * d;
+            float t = Math.max(0f, Math.min(1f, offset));
+            float ax = a.getLeft() - padX;
+            float aw = Math.max(24f * d, a.getWidth() + padX * 2f);
+            float bx = (b.getWidth() > 0 ? b.getLeft() : a.getLeft()) - padX;
+            float bw = b.getWidth() > 0 ? Math.max(24f * d, b.getWidth() + padX * 2f) : aw;
+            targetX = ax + (bx - ax) * t;
+            targetW = aw + (bw - aw) * t;
+            scrolling = t > 0.001f && t < 0.999f;
+            if (!initialized || PerformanceMode.isUltraOpt() || scrolling) {
+                curX = targetX;
+                curW = targetW;
+                velX = velW = 0f;
+                initialized = true;
+                running = false;
+                invalidateSelf();
+                return;
+            }
+            startSpring();
         }
 
         void moveTo(int index) {
@@ -932,6 +1054,7 @@ final class Md3 {
             float padX = 2f * d;
             targetX = tab.getLeft() - padX;
             targetW = Math.max(24f * d, tab.getWidth() + padX * 2f);
+            scrolling = false;
             if (!initialized || PerformanceMode.isUltraOpt() || tab.getWidth() <= 0) {
                 curX = targetX;
                 curW = targetW;
@@ -941,6 +1064,10 @@ final class Md3 {
                 invalidateSelf();
                 return;
             }
+            startSpring();
+        }
+
+        private void startSpring() {
             if (!running) {
                 running = true;
                 lastNs = System.nanoTime();
@@ -957,8 +1084,8 @@ final class Md3 {
             }
             float dt = Math.min(0.032f, Math.max(0.004f, (frameTimeNanos - lastNs) / 1e9f));
             lastNs = frameTimeNanos;
-            float stiffness = 280f;
-            float damping = 24f;
+            float stiffness = 310f;
+            float damping = 25f;
             float ax = stiffness * (targetX - curX) - damping * velX;
             float aw = stiffness * (targetW - curW) - damping * velW;
             velX += ax * dt;
@@ -984,21 +1111,42 @@ final class Md3 {
             if (strip == null || curW <= 0f) return;
             float d = strip.getResources().getDisplayMetrics().density;
             float padY = 12f * d;
-            // Subtle liquid stretch during fast motion
-            float stretch = Math.min(4f * d, Math.abs(velX) * 0.004f);
+            float stretch = scrolling ? 2.5f * d : Math.min(4f * d, Math.abs(velX) * 0.004f);
             Rect b = getBounds();
-            box.set(curX - stretch * 0.5f, b.top + padY, curX + curW + stretch * 0.5f, Math.max(b.top + padY + 4f * d, b.bottom - padY));
+            box.set(curX - stretch * 0.5f, b.top + padY, curX + curW + stretch * 0.5f,
+                    Math.max(b.top + padY + 4f * d, b.bottom - padY));
             float r = box.height() / 2f;
-            if (!PerformanceMode.isUltraOpt() && Design.draw(canvas, this, strip, box, r, r, 0x36FFFFFF, 0f)) {
-                return;
+            boolean dark = Themes.isDark();
+            boolean drewLive = false;
+            if (!liveFailed && LiveGlass.available() && canvas.isHardwareAccelerated()) {
+                try {
+                    if (liveGlass == null) liveGlass = new LiveGlass();
+                    int tint = dark ? 0x5214161D : 0x62F2F4F8;
+                    int save = canvas.save();
+                    canvas.translate(box.left, box.top);
+                    drewLive = liveGlass.draw(canvas, strip, box.left, box.top, box.width(), box.height(), r, r, tint, true);
+                    canvas.restoreToCount(save);
+                } catch (Throwable ignored) {
+                    liveFailed = true;
+                }
             }
-            // Translucent Liquid Glass capsule with specular rim
-            fill.setStyle(Paint.Style.FILL);
-            fill.setColor(0x42FFFFFF);
-            canvas.drawRoundRect(box, r, r, fill);
-            rim.setStrokeWidth(Math.max(1f, d * 0.75f));
-            rim.setShader(new android.graphics.LinearGradient(box.left, box.top, box.right, box.bottom,
-                    new int[]{0x99FFFFFF, 0x22FFFFFF, 0x66FFFFFF}, null, android.graphics.Shader.TileMode.CLAMP));
+            if (!drewLive) {
+                fill.setStyle(Paint.Style.FILL);
+                fill.setColor(dark ? 0x9E1C1E26 : 0xB8F0F2F7);
+                canvas.drawRoundRect(box, r, r, fill);
+            }
+            rim.setStrokeWidth(Math.max(1f, d * 0.85f));
+            if (rimShader == null || shaderDark != dark || Math.abs(box.left - shaderL) > 0.5f
+                    || Math.abs(box.right - shaderR) > 0.5f || Math.abs(box.top - shaderT) > 0.5f
+                    || Math.abs(box.bottom - shaderB) > 0.5f) {
+                shaderL = box.left; shaderT = box.top; shaderR = box.right; shaderB = box.bottom;
+                shaderDark = dark;
+                rimShader = new android.graphics.LinearGradient(box.left, box.top, box.right, box.bottom,
+                        dark ? new int[]{0x96FFFFFF, 0x1AFFFFFF, 0x55FFFFFF}
+                             : new int[]{0xBAFFFFFF, 0x26000000, 0x52FFFFFF},
+                        null, android.graphics.Shader.TileMode.CLAMP);
+            }
+            rim.setShader(rimShader);
             canvas.drawRoundRect(box, r, r, rim);
             rim.setShader(null);
         }

@@ -207,9 +207,9 @@ class Toolchain:
              alias: str = "androiddebugkey", store_password: str = "android",
              key_password: str = "android") -> None:
         """Align and sign in place, handling PKCS12 debug stores as well as JKS."""
-        # its zipalign pass runs before signing, which is where alignment has
-        # to be settled: the signature block goes in after every entry is placed
-        command = [_java(), "-jar", self.signer, "-a", apk_path, "--allowResign", "--overwrite"]
+        # apkzip already aligns every STORED entry (4B for resources/assets, 16KB for .so),
+        # so skip uber-apk-signer's 4KB zipalign pass that would downgrade 16KB page alignment.
+        command = [_java(), "-jar", self.signer, "-a", apk_path, "--allowResign", "--overwrite", "--skipZipAlign"]
         if not key:
             _run(command)
             return

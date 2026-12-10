@@ -15,6 +15,10 @@ class AdFilterTest(unittest.TestCase):
    'com/imbatok/mod/Test.java':'''package com.imbatok.mod;
 import java.util.*;import com.ss.android.ugc.aweme.feed.model.Aweme;
 public class Test {static boolean enabled=true;static boolean isEnabled(){return enabled;}
+static final String KEY_LIVE="hide_live",KEY_SUGGESTIONS="hide_suggestions";
+static boolean hides(String k){return false;}
+static boolean isLiveItem(Object i,Object p){return false;}
+static boolean isSuggestionItem(Object i,Object p){return false;}
 '''+body+'''
 public static class SearchCard{public Aweme post;public Object precise,ai;public Aweme getAweme(){return post;}public Object getPreciseAd(){return precise;}public Object getAiAdCard(){return ai;}}
 static void check(boolean b,String s){if(!b)throw new AssertionError(s);}

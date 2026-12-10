@@ -130,8 +130,9 @@ final class LiveGlass {
             recordInner(root, view, sw, sh, margin, gx, gy, generation, now);
         } finally {
             float took = (System.nanoTime() - started) / 1e6f;
+            long minSpacing = PerformanceMode.isUltraQuality() ? 32L : 48L;
             // a slow one is asked for less often, a quick one back to the usual
-            spacing = took > 6f ? Math.min(200L, spacing + 32L) : Math.max(48L, spacing - 8L);
+            spacing = took > 6f ? Math.min(200L, spacing + 32L) : Math.max(minSpacing, spacing - 8L);
             if (took > 6f && now - slowLog > 2000L) {
                 slowLog = now;
                 android.util.Log.w("ImbaTokGlass", "slow glass record " + String.format(java.util.Locale.ROOT, "%.1f", took)

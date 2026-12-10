@@ -233,18 +233,26 @@ LAUNCH_SINGLE_TASK = 2
 
 
 def launcher_entry(axml: Axml):
-    """What the home screen opens, as (the component, the activity behind it).
+    """What the home screen opens, as (the component, the real activity behind it).
 
-    TikTok's own entry is not an activity at all -- it is an `activity-alias`
-    called SplashActivity standing in front of MainActivity. Which is the same
-    trick the icon switcher uses, so the two halves of the answer are both
-    wanted: the component to turn off when another icon is chosen, and the
-    activity every new alias should point at.
-
-    Read by walking the node stream rather than by asking for children: the
-    parsed manifest is a flat run of opens and closes.
+    TikTok's own entry is often an `activity-alias` standing in front of an
+    `<activity>`. Android requires every `<activity-alias>` android:targetActivity
+    to name a real `<activity>` (never another alias), so this resolves any alias
+    chain until it reaches a declared `<activity>`.
     """
     from .axml import RES_XML_START_ELEMENT, RES_XML_END_ELEMENT
+
+    activities = set()
+    aliases = {}
+    for node in axml.elements("activity"):
+        act_name = axml.attr_string(node, "name")
+        if act_name:
+            activities.add(act_name)
+    for node in axml.elements("activity-alias"):
+        alias_name = axml.attr_string(node, "name")
+        alias_target = axml.attr_string(node, "targetActivity")
+        if alias_name and alias_target:
+            aliases[alias_name] = alias_target
 
     name = target = None
     inside = None
@@ -264,7 +272,17 @@ def launcher_entry(axml: Axml):
         elif node.kind == RES_XML_END_ELEMENT:
             if axml.pool.get(node.name) == inside:
                 if saw_main and saw_launcher and name and target:
-                    return name, target
+                    resolved = target
+                    seen = set()
+                    while resolved in aliases and resolved not in seen:
+                        seen.add(resolved)
+                        resolved = aliases[resolved]
+                    if activities and resolved not in activities:
+                        raise ManifestError(
+                            "launcher entry %s resolves to %s which is not a declared <activity>"
+                            % (name, resolved)
+                        )
+                    return name, resolved
                 inside = None
     raise ManifestError("this apk has no launcher entry to stand in for")
 
@@ -276,11 +294,14 @@ def add_icon_alias(axml: Axml, name: str, target: str, icon: int,
     Which icon an app wears is a property of the component the home screen
     opens, and there is no way to change one at runtime -- so an app that
     offers a choice ships one component per icon and turns on the one that was
-    chosen. They all point at the same activity, so whichever is on, tapping it
-    opens the app exactly as before.
+    chosen. They all point at the same real `<activity>`, so whichever is on,
+    tapping it opens the app cleanly on Android 8-17.
     """
+    if has_activity(axml, name):
+        raise ManifestError("%s is already declared" % name)
     alias = axml.make_element("activity-alias")
     axml.set_attr(alias, "icon", TYPE_REFERENCE, icon)
+    axml.set_attr(alias, "roundIcon", TYPE_REFERENCE, icon)
     axml.set_attr_string(alias, "label", label)
     axml.set_attr_string(alias, "name", name)
     axml.set_attr_bool(alias, "enabled", enabled)

@@ -265,6 +265,15 @@ public final class Flags {
             // server keeps on the old one.
             made.put("profile_left_align", on(prefs, KEY_NEW_PROFILE) ? one : none);
 
+            if (PerformanceMode.isUltraOpt()) {
+                made.put("video_preload_number", one);
+                made.put("enable_feed_preload", none);
+                made.put("is_enable_super_resolution", none);
+            } else if (PerformanceMode.isUltraQuality()) {
+                made.put("enable_hdr_play", one);
+                made.put("is_enable_super_resolution", one);
+            }
+
             // last, so that a developer's answer beats a switch
             if (DevMode.isOn()) {
                 Map<String, Object> mine = overrides();
@@ -331,6 +340,16 @@ public final class Flags {
     public static Object playerFlag(String key, java.lang.reflect.Type type) {
         try {
             if ("surfaceview_use_surface_control".equals(key) && Design.glass()) return Boolean.FALSE;
+            if (PerformanceMode.isUltraQuality()) {
+                if ("enable_hdr_play".equals(key) || "player_enable_1080p".equals(key)
+                        || "enable_60fps_play".equals(key) || "is_enable_super_resolution".equals(key)) {
+                    return Boolean.TRUE;
+                }
+            } else if (PerformanceMode.isUltraOpt()) {
+                if ("is_enable_super_resolution".equals(key) || "enable_hdr_play".equals(key)) {
+                    return Boolean.FALSE;
+                }
+            }
         } catch (Throwable ignored) {
         }
         return null;

@@ -104,4 +104,10 @@ def with_mod(sources):
     if 'GlassOptics.' in everything:
         sources.setdefault('com/imbatok/mod/GlassOptics.java',
             'package com.imbatok.mod;final class GlassOptics{static float viewTouchX,viewTouchY;}')
+    if 'PerformanceMode.' in everything:
+        sources.setdefault('com/imbatok/mod/PerformanceMode.java',
+            'package com.imbatok.mod;final class PerformanceMode{'
+            'static int mode(){return 0;}'
+            'static boolean isUltraOpt(){return false;}'
+            'static boolean isUltraQuality(){return false;}}')
     return sources

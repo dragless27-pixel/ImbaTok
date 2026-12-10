@@ -35,12 +35,18 @@ public final class MotionBlur {
     private static int strength = -1;
 
     static boolean on() {
+        if (PerformanceMode.isUltraOpt()) return false;
         if (on == null) {
             Context c = ImbaTok.context();
             if (c == null) return false;
             on = c.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false);
         }
         return on && android.os.Build.VERSION.SDK_INT >= 31;
+    }
+
+    static void reload() {
+        on = null;
+        strength = -1;
     }
 
     static void set(boolean value) {
