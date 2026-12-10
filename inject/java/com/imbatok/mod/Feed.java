@@ -28,13 +28,13 @@ public final class Feed {
 
     private Feed() {}
 
-    static void reloadSettings(){cached=null;}
+    static void reloadSettings(){cached=null;cachedLive=null;cachedSuggestions=null;cachedPhotos=null;cachedStories=null;}
     public static final String KEY = "hide_ads";
     public static final String KEY_LIVE = "hide_live";
     public static final String KEY_PHOTOS = "hide_photos";
     public static final String KEY_STORIES="hide_stories",KEY_SUGGESTIONS="hide_suggestions";
 
-    private static volatile Boolean cached;
+    private static volatile Boolean cached, cachedLive, cachedSuggestions, cachedPhotos, cachedStories;
 
     public static boolean isEnabled() {
         // 2.2.2: adverts are always hidden, and that is no longer a switch
@@ -50,15 +50,34 @@ public final class Feed {
     // --------------------------------------------- what else to leave out
 
     public static boolean hides(String key) {
-        // 2.2.2: hiding the suggestion cards is gone; whoever had it on gets them back
-        if (KEY_SUGGESTIONS.equals(key)) return false;
+        Boolean known = cacheFor(key);
+        if (known != null) return known;
         SharedPreferences prefs = prefs();
-        return prefs != null && prefs.getBoolean(key, false);
+        if (prefs == null) return false;
+        boolean val = prefs.getBoolean(key, false);
+        setCacheFor(key, val);
+        return val;
     }
 
     public static void setHides(String key, boolean on) {
+        setCacheFor(key, on);
         SharedPreferences prefs = prefs();
         if (prefs != null) prefs.edit().putBoolean(key, on).apply();
+    }
+
+    private static Boolean cacheFor(String key) {
+        if (KEY_LIVE.equals(key)) return cachedLive;
+        if (KEY_SUGGESTIONS.equals(key)) return cachedSuggestions;
+        if (KEY_PHOTOS.equals(key)) return cachedPhotos;
+        if (KEY_STORIES.equals(key)) return cachedStories;
+        return null;
+    }
+
+    private static void setCacheFor(String key, boolean val) {
+        if (KEY_LIVE.equals(key)) cachedLive = val;
+        else if (KEY_SUGGESTIONS.equals(key)) cachedSuggestions = val;
+        else if (KEY_PHOTOS.equals(key)) cachedPhotos = val;
+        else if (KEY_STORIES.equals(key)) cachedStories = val;
     }
 
     /** TikTok's own number for a live room in the feed. */
@@ -132,15 +151,20 @@ public final class Feed {
         if(!(post instanceof Aweme))return false;
         return ((Aweme)post).isAd() || Boolean.TRUE.equals(NativeRead.field(post,"_isAd"));
     }
-    /** Native getter/ingress hook: does not run plugins or other feed preferences twice. */
+    /** Native getter/ingress hook: filters ads, Popular Live blocks, and You Might Like cards cleanly without leaving gaps. */
     public static List withoutAds(List items){
         if(items==null || !isEnabled())return items;
+        boolean hideLive = hides(KEY_LIVE);
+        boolean hideSuggestions = hides(KEY_SUGGESTIONS);
         ArrayList kept=null;
         for(int i=0;i<items.size();i++){
             Object item=items.get(i);
             Object post=item instanceof Aweme?item:NativeRead.get(item,"getAweme");
             boolean card=!(item instanceof Aweme) && (NativeRead.get(item,"getPreciseAd")!=null || NativeRead.get(item,"getAiAdCard")!=null);
-            if(advert(post) || card){if(kept==null){kept=new ArrayList(items.size());kept.addAll(items.subList(0,i));}}
+            boolean drop = advert(post) || card;
+            if (!drop && hideLive && post instanceof Aweme && isLive((Aweme) post)) drop = true;
+            if (!drop && hideSuggestions && post != null && suggestion(post)) drop = true;
+            if(drop){if(kept==null){kept=new ArrayList(items.size());kept.addAll(items.subList(0,i));}}
             else if(kept!=null)kept.add(item);
         }
         return kept==null?items:kept;

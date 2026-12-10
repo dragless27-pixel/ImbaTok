@@ -44,7 +44,7 @@ public final class Backup {
             Comments.KEY_COPY,
             Flags.KEY_VOICE, Flags.KEY_BANNER, Flags.KEY_SPEED_LOCK,
             Flags.KEY_COMMENT_REPOST, Flags.KEY_SELF_REPOST, Flags.KEY_NEW_PROFILE, AvatarShape.KEY, AvatarShape.SPIN_KEY,
-            Screamer.KEY, Screamer.KEY_SOUND,
+            
             Streaks.KEY_ON, Streaks.KEY_MODE, Streaks.KEY_TEXT,
             Updater.KEY_REMIND
     };

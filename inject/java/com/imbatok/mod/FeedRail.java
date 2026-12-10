@@ -68,6 +68,7 @@ public final class FeedRail {
         int next=state.kind==2&&Repost.replacing(view)?View.INVISIBLE:shown(state.kind)?state.wanted:View.GONE;
         if(view.getVisibility()!=next)view.setVisibility(next);
         Md3.rail(view,state.kind);
+        RailStyle.dress(view,state.kind);
     }
     /** The icons of the buttons on screen, looked at before each frame: a tap changes one without anything being laid out. */
     private static View[] seen=new View[0];private static int[] kinds=new int[0];private static long listed;
@@ -107,6 +108,6 @@ public final class FeedRail {
     static void restyle(){
         java.util.List<View> views;
         synchronized(slots){views=new java.util.ArrayList<View>(slots.keySet());}
-        for(View v:views)if(v!=null&&v.isAttachedToWindow()){State state;synchronized(slots){state=slots.get(v);}if(state!=null)Md3.rail(v,state.kind);}
+        for(View v:views)if(v!=null&&v.isAttachedToWindow()){State state;synchronized(slots){state=slots.get(v);}if(state!=null){Md3.rail(v,state.kind);RailStyle.dress(v,state.kind);}}
     }
 }

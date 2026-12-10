@@ -12,21 +12,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Which icon the app wears.
+ * Which adaptive icon the app wears.
  *
- * Android decides that from the component the home screen opens, and there is
- * no way to change one while the app runs -- so the build ships one component
- * per icon, all pointing at the same activity, all switched off. Choosing an
- * icon turns one on and turns the others off, and because they all lead to the
- * same place the app opens exactly as it did.
- *
- * TikTok's own entry is itself one of these -- an alias in front of
- * MainActivity -- so the default is not a special case: it is just the one the
- * build found already there.
- *
- * The launcher usually notices within a second or two. Some of them want the
- * home screen redrawn before they will, which is a launcher's business and not
- * something an app is allowed to insist on.
+ * Enables the chosen activity-alias first and disables all others using DONT_KILL_APP
+ * so the launcher updates immediately without crashes or duplicate icons.
  */
 public final class Launcher {
 
@@ -34,70 +23,43 @@ public final class Launcher {
 
     public static final String KEY = "icon";
 
-    /** The empty name is TikTok's own, the one the build did not add. */
+    /** The empty name is the default built-in launcher entry. */
     public static final String DEFAULT = "";
 
-    /** The mint note: the default until 2.3.0, a choice since, shown right after the default. */
     static final String CLASSIC = "classic";
+    static final String[] LEGACY = {};
+
+    private static volatile String cachedChosen;
 
     public static String[] all() {
         String[] out = new String[Shots.KEYS.length + 1];
         out[0] = DEFAULT;
-        int at = 1;
-        // the build keeps its own order (an alias is named by its place); the list on screen puts the classic second
-        for (String key : Shots.KEYS) if (CLASSIC.equals(key)) out[at++] = key;
-        for (String key : Shots.KEYS) if (!CLASSIC.equals(key)) out[at++] = key;
+        System.arraycopy(Shots.KEYS, 0, out, 1, Shots.KEYS.length);
         return out;
     }
 
-    /** The two Material icons as they were until 2.1.0, kept for whoever had them. */
-    static final String[] LEGACY = {"materialyou", "material3"};
-
-    /** Each old one, and the one redrawn in its place. */
-    private static final String[] REDRAWN = {"imbayou", "imba3"};
-
-    private static final String KEY_LEGACY = "icons_legacy";
-
     static boolean legacy(String which) {
-        for (String old : LEGACY) if (old.equals(which)) return true;
         return false;
     }
 
-    /** In the order the settings show them: the redrawn ones where the old ones stood, the old ones left out. */
     static String[] shown() {
-        java.util.List<String> out = new java.util.ArrayList<String>();
-        for (String which : all()) {
-            boolean redrawn = false;
-            for (String fresh : REDRAWN) if (fresh.equals(which)) redrawn = true;
-            if (redrawn) continue;
-            int old = -1;
-            for (int i = 0; i < LEGACY.length; i++) if (LEGACY[i].equals(which)) old = i;
-            if (old < 0) out.add(which);
-            else if (indexOf(REDRAWN[old]) >= 0) out.add(REDRAWN[old]);
-        }
-        return out.toArray(new String[0]);
+        return all();
     }
 
-    /**
-     * Whether this phone had the mod before the icons were redrawn: only then
-     * is Legacy offered. Decided once, the first time 2.1.0 or later starts:
-     * an update keeps the first install time it had, a new install does not.
-     */
     static void settle(Context context) {
+        // Migrate any old removed icon key back to default cleanly
         try {
             SharedPreferences prefs = context.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE);
-            if (prefs.contains(KEY_LEGACY)) return;
-            android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            boolean updated = info.lastUpdateTime - info.firstInstallTime > 60000L;
-            prefs.edit().putBoolean(KEY_LEGACY, updated || legacy(prefs.getString(KEY, DEFAULT))).apply();
-        } catch (Throwable error) {
-            Diary.note("icon legacy: " + error);
-        }
+            String cur = prefs.getString(KEY, DEFAULT);
+            if (!DEFAULT.equals(cur) && indexOf(cur) < 0) {
+                prefs.edit().putString(KEY, DEFAULT).apply();
+                cachedChosen = DEFAULT;
+            }
+        } catch (Throwable ignored) { }
     }
 
     static boolean legacyOffered() {
-        SharedPreferences prefs = prefs();
-        return legacy(chosen()) || (prefs != null && prefs.getBoolean(KEY_LEGACY, false));
+        return false;
     }
 
     public static String nameOf(String which) {
@@ -106,22 +68,16 @@ public final class Launcher {
     }
 
     public static String chosen() {
+        String known = cachedChosen;
+        if (known != null) return known;
         SharedPreferences prefs = prefs();
-        String which = prefs == null ? DEFAULT : prefs.getString(KEY, DEFAULT);
-        return indexOf(which) < 0 ? DEFAULT : which;
+        if (prefs == null) return DEFAULT;
+        String which = prefs.getString(KEY, DEFAULT);
+        String valid = indexOf(which) < 0 ? DEFAULT : which;
+        cachedChosen = valid;
+        return valid;
     }
 
-    /**
-     * TikTok is about to start a screen. Given what it is starting.
-     *
-     * With another icon chosen the entry TikTok came with is switched off --
-     * that is the only way to take its icon off the home screen -- and that
-     * entry is the very screen TikTok starts by name when it restarts
-     * itself: after signing in, after switching accounts, after a change of
-     * theme. Starting what is switched off is refused, and the refusal was a
-     * crash. The icon that was chosen is another name for the same screen,
-     * so the start is sent there.
-     */
     public static void route(android.content.Intent intent) {
         try {
             ComponentName wanted = intent == null ? null : intent.getComponent();
@@ -129,18 +85,9 @@ public final class Launcher {
             int at = indexOf(chosen());
             if (at < 0 || at >= Shots.COMPONENTS.length) return;
             intent.setComponent(new ComponentName(wanted.getPackageName(), Shots.COMPONENTS[at]));
-        } catch (Throwable ignored) {
-            // started as TikTok asked
-        }
+        } catch (Throwable ignored) { }
     }
 
-    /**
-     * Turn on the one that was chosen, and everything else off.
-     *
-     * DONT_KILL_APP matters: without it Android stops the app the moment one
-     * of its components is switched, which from the inside looks like the mod
-     * crashing the phone's TikTok for changing a picture.
-     */
     public static void choose(Context context, String which) {
         if (context == null) return;
         if (indexOf(which) < 0) which = DEFAULT;
@@ -148,30 +95,40 @@ public final class Launcher {
             PackageManager packages = context.getPackageManager();
             String self = context.getPackageName();
 
-            for (int i = 0; i < Shots.COMPONENTS.length; i++) {
-                boolean on = Shots.KEYS[i].equals(which);
-                set(packages, self, Shots.COMPONENTS[i], on);
+            // Enable target component FIRST so launcher never sees 0 enabled launcher entries
+            if (DEFAULT.equals(which)) {
+                set(packages, self, Shots.DEFAULT, true);
+            } else {
+                int targetIdx = indexOf(which);
+                if (targetIdx >= 0) set(packages, self, Shots.COMPONENTS[targetIdx], true);
+                set(packages, self, Shots.DEFAULT, false);
             }
-            set(packages, self, Shots.DEFAULT, DEFAULT.equals(which));
+            for (int i = 0; i < Shots.COMPONENTS.length; i++) {
+                if (!Shots.KEYS[i].equals(which)) {
+                    set(packages, self, Shots.COMPONENTS[i], false);
+                }
+            }
 
+            cachedChosen = which;
             SharedPreferences prefs = prefs();
             if (prefs != null) prefs.edit().putString(KEY, which).apply();
-            Diary.note("icon: " + (DEFAULT.equals(which) ? "back to TikTok's" : which));
+            Diary.note("icon: " + (DEFAULT.equals(which) ? "default" : which));
         } catch (Throwable error) {
             Diary.note("icon: " + error);
         }
     }
 
-    private static void set(PackageManager packages, String self,
-                            String component, boolean on) {
-        packages.setComponentEnabledSetting(
-                new ComponentName(self, component),
-                on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                   : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP);
+    private static void set(PackageManager packages, String self, String component, boolean on) {
+        try {
+            ComponentName cn = new ComponentName(self, component);
+            int targetState = on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+            if (packages.getComponentEnabledSetting(cn) != targetState) {
+                packages.setComponentEnabledSetting(cn, targetState, PackageManager.DONT_KILL_APP);
+            }
+        } catch (Throwable ignored) { }
     }
 
-    /** The picture for the settings to show, decoded once and kept. */
     public static Bitmap preview(String which) {
         int at = indexOf(which);
         String[] png = at < 0 ? Shots.DEFAULT_PNG : Shots.PNG[at];

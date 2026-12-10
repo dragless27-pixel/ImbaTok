@@ -43,25 +43,44 @@ public final class TypingAnim {
 
     private TypingAnim() {}
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> boolCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> intCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static void reloadSettings() {
+        boolCache.clear();
+        intCache.clear();
+    }
+
     private static SharedPreferences prefs() {
         Context context = ImbaTok.context();
         return context == null ? null : context.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE);
     }
 
     static boolean on(String key) {
+        Boolean known = boolCache.get(key);
+        if (known != null) return known;
         SharedPreferences prefs = prefs();
-        return prefs != null && prefs.getBoolean(key, false);
+        if (prefs == null) return false;
+        boolean v = prefs.getBoolean(key, false);
+        boolCache.put(key, v);
+        return v;
     }
 
     static void set(String key, boolean value) {
+        boolCache.put(key, value);
         SharedPreferences prefs = prefs();
         if (prefs != null) prefs.edit().putBoolean(key, value).apply();
     }
 
     private static int number(String key, int fallback, int count) {
+        Integer known = intCache.get(key);
+        if (known != null) return Math.max(0, Math.min(count - 1, known));
         SharedPreferences prefs = prefs();
-        int at = prefs == null ? fallback : prefs.getInt(key, fallback);
-        return Math.max(0, Math.min(count - 1, at));
+        if (prefs == null) return fallback;
+        int at = prefs.getInt(key, fallback);
+        int clamped = Math.max(0, Math.min(count - 1, at));
+        intCache.put(key, clamped);
+        return clamped;
     }
 
     static int speed() {
@@ -69,18 +88,21 @@ public final class TypingAnim {
     }
 
     static void setSpeed(int at) {
+        int v = Math.max(0, Math.min(DURATIONS.length - 1, at));
+        intCache.put(SPEED, v);
         SharedPreferences prefs = prefs();
-        if (prefs != null) prefs.edit().putInt(SPEED, Math.max(0, Math.min(DURATIONS.length - 1, at))).apply();
+        if (prefs != null) prefs.edit().putInt(SPEED, v).apply();
     }
 
     static void setCurve(int at) {
+        int v = Math.max(0, Math.min(3, at));
+        intCache.put(CURVE, v);
         SharedPreferences prefs = prefs();
-        if (prefs != null) prefs.edit().putInt(CURVE, Math.max(0, Math.min(3, at))).apply();
+        if (prefs != null) prefs.edit().putInt(CURVE, v).apply();
     }
 
     static void nextSpeed() {
-        SharedPreferences prefs = prefs();
-        if (prefs != null) prefs.edit().putInt(SPEED, (speed() + 1) % DURATIONS.length).apply();
+        setSpeed((speed() + 1) % DURATIONS.length);
     }
 
     static String speedName() {
@@ -92,8 +114,7 @@ public final class TypingAnim {
     }
 
     static void nextCurve() {
-        SharedPreferences prefs = prefs();
-        if (prefs != null) prefs.edit().putInt(CURVE, (curve() + 1) % 4).apply();
+        setCurve((curve() + 1) % 4);
     }
 
     static String curveName() {
@@ -242,6 +263,8 @@ public final class TypingAnim {
 
     private static void caret(EditText edit, boolean hide) {
         edit.setTag(TAG_CARET, hide ? Boolean.TRUE : null);
+        // Always hide native cursor when custom gliding cursor is active to prevent double cursor
+        edit.setCursorVisible(!hide);
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             if (hide) {
                 if (edit.getTag(TAG_CARET_WAS) == null) edit.setTag(TAG_CARET_WAS, new Object[] {edit.getTextCursorDrawable()});
@@ -256,8 +279,6 @@ public final class TypingAnim {
                     edit.setTag(TAG_CARET_WAS, null);
                 }
             }
-        } else {
-            edit.setCursorVisible(!hide);
         }
     }
 

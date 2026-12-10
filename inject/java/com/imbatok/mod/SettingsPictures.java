@@ -385,7 +385,7 @@ final class SettingsPictures {
         Layout(Context context, Skin skin, boolean newOne) {
             super(context, skin, 200);
             want = newOne ? 1f : 0f;
-            avatar = Launcher.preview("tilcayo");
+            avatar = ImbaTok.avatar(getContext());
         }
 
         void set(boolean newOne) {
@@ -425,7 +425,7 @@ final class SettingsPictures {
             Paint.Align align = t < 0.5f ? Paint.Align.CENTER : Paint.Align.LEFT;
             int fade = Math.round(255 * Math.abs(t - 0.5f) * 2);
             words(canvas, "imbatok", nameX, nameY, 16, faint(skin.text, fade / 255f), true, align);
-            words(canvas, "@YOUR_TELEGRAM", nameX, nameY + 17 * d, 12, faint(skin.muted(), fade / 255f), false, align);
+            words(canvas, "ImbaStore", nameX, nameY + 17 * d, 12, faint(skin.muted(), fade / 255f), false, align);
             float statsY = Math.max(nameY + 46 * d, cy + r + 34 * d);
             String[] stats = {"17 " + Local.of("подписки"), "4,2K " + Local.of("подписчики"), "52K " + Local.of("лайки")};
             if (t < 0.5f) {
@@ -578,7 +578,7 @@ final class SettingsPictures {
         Copying(Context context, Skin skin, boolean on) {
             super(context, skin, 156);
             this.on = on;
-            avatar = Launcher.preview("tilcayo");
+            avatar = ImbaTok.avatar(getContext());
         }
 
         void set(boolean on) {
@@ -745,7 +745,7 @@ final class SettingsPictures {
 
         Scream(Context context, Skin skin) {
             super(context, skin, 170);
-            face = Launcher.preview("tilcayo");
+            face = ImbaTok.avatar(getContext());
         }
 
         @Override
@@ -867,7 +867,7 @@ final class SettingsPictures {
                 float x = low ? left + w - 10 * d : left + 10 * d, y = low ? top + h - 28 * d : top + 22 * d;
                 Paint.Align align = low ? Paint.Align.RIGHT : Paint.Align.LEFT;
                 words(canvas, "\u266A TikTok", x, y, 13, faint(0xFFFFFFFF, 0.9f * mark), true, align);
-                words(canvas, "@YOUR_TELEGRAM", x, y + 15 * d, 10, faint(0xFFFFFFFF, 0.8f * mark), false, align);
+                words(canvas, "ImbaStore", x, y + 15 * d, 10, faint(0xFFFFFFFF, 0.8f * mark), false, align);
                 again();
             }
             if (clean.value > 0.01f) words(canvas, "\u2713", left + w / 2f, top + h / 2f + 10 * d, 28,

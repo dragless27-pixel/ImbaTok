@@ -56,12 +56,8 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         Plugins.onActivityResumed(activity);
         Plugins.screen(activity);
         FlagGuard.shown();
-        Rubble.resumed(activity);
-        TilcayoRun.resumed(activity);
-        MotionCues.resumed(activity);
         SimpleFeed.attach(activity);
         WavySeek.attach(activity);
-        Avariyka.resumed(activity);
         // TikTok's theme is read off its own screen, and only while one is on top. Read here,
         // once the screen has drawn, so the mod's settings opened next already know it: they
         // used to come up in the old theme after a switch until a TikTok screen was looked at.
@@ -338,14 +334,8 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         row.setBackground(background);
 
         ImageView glyph = new ImageView(activity);
-        Bitmap emblem = Launcher.preview(Launcher.DEFAULT);
-        if (emblem != null) glyph.setImageBitmap(emblem);
+        glyph.setImageDrawable(new ImbaMiniLogo(skin.muted(), true));
         glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(0xFF000000);
-        glyph.setBackground(circle);
-        glyph.setClipToOutline(true);
         glyph.setContentDescription("ImbaTok");
         row.addView(glyph, new LinearLayout.LayoutParams(dp(activity, 24), dp(activity, 24)));
 

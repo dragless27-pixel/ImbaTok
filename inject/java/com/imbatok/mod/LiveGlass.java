@@ -48,7 +48,7 @@ final class LiveGlass {
             + "return srcOver(half4(foreground_color_premultiplied),img.eval(uv));}\n";
 
     static boolean available() {
-        return android.os.Build.VERSION.SDK_INT >= 31;
+        return !PerformanceMode.isUltraOpt() && android.os.Build.VERSION.SDK_INT >= 31;
     }
 
     private final RenderNode source = new RenderNode("imbatok-glass-under");

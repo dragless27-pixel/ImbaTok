@@ -438,6 +438,22 @@ public final class AvatarShape {
         return (float) (soft / cap);
     }
 
+    /** Add a named M3 Expressive shape centered at (cx, cy) with given radius. */
+    static void addNamedShape(Path path, String name, float cx, float cy, float radius) {
+        if ("vinyl".equals(name)) name = "circle";
+        int which = 0;
+        for (int i = 0; i < ALL.length; i++) if (ALL[i].equals(name)) { which = i; break; }
+        if (which == 0) {
+            path.addCircle(cx, cy, radius, Path.Direction.CW);
+            return;
+        }
+        synchronized (PLACE) {
+            PLACE.setScale(radius, radius);
+            PLACE.postTranslate(cx, cy);
+            path.addPath(unit(which), PLACE);
+        }
+    }
+
     /** A shape filled with one colour, for the list it is chosen from. */
     static Bitmap picture(String shape, int size, int colour) {
         int which = 0;

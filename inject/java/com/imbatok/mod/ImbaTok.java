@@ -239,6 +239,22 @@ public final class ImbaTok {
 
     private static volatile String[] frozen;
     private static volatile Boolean frozenOn;
+    private static volatile android.graphics.Bitmap cachedAvatar;
+
+    /** ImbaStore avatar loaded once from APK assets for settings previews. */
+    public static android.graphics.Bitmap avatar(Context context) {
+        android.graphics.Bitmap known = cachedAvatar;
+        if (known != null) return known;
+        Context ctx = context != null ? context : context();
+        if (ctx == null) return null;
+        try (java.io.InputStream in = ctx.getAssets().open("imbatok/imbastore_avatar.png")) {
+            android.graphics.Bitmap decoded = android.graphics.BitmapFactory.decodeStream(in);
+            if (decoded != null) cachedAvatar = decoded;
+            return decoded;
+        } catch (Throwable ignored) {
+            return Launcher.preview(Launcher.DEFAULT);
+        }
+    }
 
     /**
      * The row the mod reports, decided once per run.

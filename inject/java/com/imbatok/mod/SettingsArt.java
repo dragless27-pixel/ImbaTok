@@ -154,7 +154,7 @@ final class SettingsArt {
             wantUi = m[0]; wantEye = m[1]; wantBar = m[2]; wantSimple = m[3];
             wantLiked = m[4]; wantCapsule = m[5]; wantSeek = m[6]; wantDate = m[7];
             wantRail = new float[] {m[8], m[9], m[10], m[11]};
-            avatar = Launcher.preview("tilcayo");
+            avatar = ImbaTok.avatar(getContext());
             setMinimumHeight(Math.round(dp(context, 250)));
         }
 
@@ -464,10 +464,10 @@ final class SettingsArt {
 
         private void caption(Canvas canvas, float w, float h, int alpha, float s) {
             float y = h * (0.74f + 0.03f * s);
-            words(canvas, "@YOUR_TELEGRAM", 5 * u, y, 5f * u, alpha, true, Paint.Align.LEFT);
+            words(canvas, "ImbaStore", 5 * u, y, 5f * u, alpha, true, Paint.Align.LEFT);
             if (date.value > 0.01f) {
                 text.setTextSize(5f * u);
-                float after = 5 * u + text.measureText("@YOUR_TELEGRAM");
+                float after = 5 * u + text.measureText("ImbaStore");
                 words(canvas, " · " + Local.of("3 дня назад"), after, y, 4.2f * u, Math.round(alpha * date.value * 0.8f), false, Paint.Align.LEFT);
             }
             if (seek.value > 0.01f) {
@@ -546,7 +546,7 @@ final class SettingsArt {
         Chat(Context context, Skin skin) {
             super(context);
             this.skin = skin;
-            avatar = Launcher.preview("tilcayo");
+            avatar = ImbaTok.avatar(getContext());
         }
 
         Chat state(boolean on, Bitmap sticker) {
@@ -675,7 +675,7 @@ final class SettingsArt {
         Profile(Context context, Skin skin) {
             super(context);
             this.skin = skin;
-            avatar = Launcher.preview("tilcayo");
+            avatar = ImbaTok.avatar(getContext());
             to = AvatarShape.chosen();
             from = lastShape == null ? to : lastShape;
         }
@@ -715,7 +715,7 @@ final class SettingsArt {
             avatarIn(canvas, to, cx, cy, r, Math.round(255 * settled), 0.85f + 0.15f * t);
             text.setTextAlign(Paint.Align.CENTER);
             words(canvas, "imbatok", cx, cy + r + 24 * d, 17 * d, skin.text, true);
-            words(canvas, "@YOUR_TELEGRAM", cx, cy + r + 42 * d, 13 * d, skin.muted(), false);
+            words(canvas, "ImbaStore", cx, cy + r + 42 * d, 13 * d, skin.muted(), false);
             float y = cy + r + 72 * d, gap = getWidth() / 4f;
             String[][] stats = {{"17", Local.of("Подписки")}, {"4,2K", Local.of("Подписчики")}, {"52K", Local.of("Лайки")}};
             for (int i = 0; i < 3; i++) {

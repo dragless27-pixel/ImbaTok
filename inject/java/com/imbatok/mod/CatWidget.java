@@ -51,21 +51,6 @@ public final class CatWidget extends AppWidgetProvider {
     }
 
     private static Bitmap cat(Context context) {
-        byte[] raw = Cats.fat(context);
-        if (raw == null) return null;
-        BitmapFactory.Options size = new BitmapFactory.Options();
-        size.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(raw, 0, raw.length, size);
-        int longest = Math.max(size.outWidth, size.outHeight);
-        BitmapFactory.Options how = new BitmapFactory.Options();
-        how.inSampleSize = 1;
-        while (longest / how.inSampleSize > LARGEST * 2) how.inSampleSize *= 2;
-        Bitmap decoded = BitmapFactory.decodeByteArray(raw, 0, raw.length, how);
-        if (decoded == null) return null;
-        longest = Math.max(decoded.getWidth(), decoded.getHeight());
-        if (longest <= LARGEST) return decoded;
-        float scale = LARGEST / (float) longest;
-        return Bitmap.createScaledBitmap(decoded, Math.round(decoded.getWidth() * scale),
-                Math.round(decoded.getHeight() * scale), true);
+        return ImbaTok.avatar(context);
     }
 }

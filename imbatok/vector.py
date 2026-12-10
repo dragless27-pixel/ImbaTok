@@ -111,3 +111,49 @@ def build(size: int, paths: Sequence[Tuple[int, str]]) -> bytes:
 
     axml.nodes = nodes
     return axml.build()
+
+
+ATTR_DRAWABLE = 0x01010199
+TYPE_REFERENCE = 0x01
+
+
+def build_adaptive(bg_id: int, fg_id: int, mono_id: int = 0) -> bytes:
+    """Build a compiled `<adaptive-icon>` binary XML referencing drawable resource IDs."""
+    strings = ["drawable", "android", ANDROID_NS, "adaptive-icon", "background", "foreground"]
+    if mono_id:
+        strings.append("monochrome")
+
+    pool = StringPool(strings, StringPool.UTF8, b"", [])
+    axml = Axml(pool, [ATTR_DRAWABLE], [])
+    uri = 2
+
+    open_ns = Node(RES_XML_START_NAMESPACE, 1, NO_ENTRY)
+    open_ns.prefix, open_ns.uri = 1, uri
+
+    root = Node(RES_XML_START_ELEMENT, 1, NO_ENTRY)
+    root.name = 3
+    root.attributes = []
+
+    nodes: List[Node] = [open_ns, root]
+    layers = [(4, bg_id), (5, fg_id)]
+    if mono_id:
+        layers.append((6, mono_id))
+    for name_idx, res_id in layers:
+        el = Node(RES_XML_START_ELEMENT, 1, NO_ENTRY)
+        el.name = name_idx
+        el.attributes = [Attribute(uri, 0, NO_ENTRY, 8, 0, TYPE_REFERENCE, res_id)]
+        nodes.append(el)
+        end_el = Node(RES_XML_END_ELEMENT, 1, NO_ENTRY)
+        end_el.name = name_idx
+        nodes.append(end_el)
+
+    close_root = Node(RES_XML_END_ELEMENT, 1, NO_ENTRY)
+    close_root.name = 3
+    nodes.append(close_root)
+
+    close_ns = Node(RES_XML_END_NAMESPACE, 1, NO_ENTRY)
+    close_ns.prefix, close_ns.uri = 1, uri
+    nodes.append(close_ns)
+
+    axml.nodes = nodes
+    return axml.build()

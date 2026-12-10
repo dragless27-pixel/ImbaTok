@@ -70,7 +70,25 @@ class Icon:
     def _replace_png(self, path: str, layer: Optional[str]) -> None:
         width, height = png.size_of(self.apk.read(path))
         size = max(width, height)
-        self.apk.replace(path, self.bitmap(size))
+        if layer is None and self.raster is not None and None in self.raster:
+            from PIL import Image, ImageDraw
+            import io as _io
+            with Image.open(_io.BytesIO(self.raster[None])) as im:
+                im = im.convert("RGBA").resize((size, size), Image.LANCZOS)
+                mask = Image.new("L", (size, size), 0)
+                draw = ImageDraw.Draw(mask)
+                if "round" in path.lower():
+                    draw.ellipse((0, 0, size - 1, size - 1), fill=255)
+                else:
+                    r = max(2, int(size * 0.24))
+                    draw.rounded_rectangle((0, 0, size - 1, size - 1), radius=r, fill=255)
+                out_im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+                out_im.paste(im, (0, 0), mask)
+                buf = _io.BytesIO()
+                out_im.save(buf, "PNG", optimize=True)
+                self.apk.replace(path, buf.getvalue())
+        else:
+            self.apk.replace(path, self.bitmap(size))
         self.log.append("  %s: %dx%d bitmap" % (path, size, size))
 
     def _replace_xml(self, path: str, value: Value, layer: Optional[str]) -> None:
@@ -129,8 +147,8 @@ class Icon:
             return
         for value in values:
             if value.kind in COLOUR_TYPES:
-                self.arsc.set_value(value, value.kind, artwork.MINT)
-                self.log.append("    <%s> a colour, repainted mint" % layer)
+                self.arsc.set_value(value, value.kind, getattr(artwork, "BG", artwork.MINT))
+                self.log.append("    <%s> a colour, repainted dark" % layer)
                 continue
             path = self.arsc.file_path(value)
             if path is None:

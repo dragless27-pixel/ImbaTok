@@ -484,9 +484,9 @@ final class Text {
     // ----------------------------------------------- fixes without an apk
 
     static final String MADE_BY = pick(
-            "Сделал @YOUR_TELEGRAM · GPL-3.0 с доп. условиями",
-            "Зробив @YOUR_TELEGRAM · GPL-3.0 з дод. умовами",
-            "Made by @YOUR_TELEGRAM · GPL-3.0 with additional terms");
+            "Автор: ImbaStore",
+            "Автор: ImbaStore",
+            "Author: ImbaStore");
 
     static final String TAGS = pick("Фильтр хештегов", "Фільтр хештегів", "Hashtag filter");
 
@@ -562,7 +562,7 @@ final class Text {
     // -------------------------------------------------------- the donation
 
     static final String DONATE_BANNER = pick(
-            "Значок за поддержку", "Значок за підтримку", "A badge for supporting");
+            "Значок профиля", "Значок профілю", "Profile badge");
 
     static final String DONATE_BANNER_TEXT = pick(
             "От 250 ₽ или 300 ⭐: значок, рамка профиля только для поддержавших, градиент на ник и закрытый чат.",
@@ -689,13 +689,13 @@ final class Text {
     static final String DEP_BOUGHT = pick("Значок «Калькуляторщик» ваш", "Значок «Калькуляторник» ваш",
             "The Calculator badge is yours");
     static final String DEP_DAILY = pick("Ежедневные", "Щоденні", "Today's");
-    static final String SCREAMER_SOUND = pick("Звук скримера", "Звук скримера", "Screamer sound");
+    static final String SCREAMER_SOUND = pick("Звук", "Звук", "Sound");
     static final String DEP_FLOAT = pick("Слоты поверх ленты", "Слоти поверх стрічки", "Reels over the feed");
     static final String DEP_NOTE = pick("Мини-версия Деп калькулятора. Коины игровые, за много можно купить значок.", "Міні-версія Деп калькулятора. Коїни ігрові, за багато можна купити значок.", "A mini Dep calculator. The coins are play money; a lot of them buys a badge.");
     static final String CHIP_TEMPORARY = pick("ВРЕМЕННО", "ТИМЧАСОВО", "FOR NOW");
     static final String CHIP_COLLAB = pick("КОЛЛАБ", "КОЛАБ", "COLLAB");
 
-    static final String FUN = pick("Смешнявки", "Смішнявки", "Silly things");
+    static final String FUN = pick("Дополнительно", "Додатково", "Extra");
     static final String FUN_LAG = pick("Лаги", "Лаги", "Lag");
     static final String LAG_NOTE = pick("ну лаги че еще", "ну лаги шо ще", "well, lag, what else");
     static final String LAG_TITLE = pick("Приложение ImbaTok не отвечает", "Додаток ImbaTok не відповідає", "ImbaTok isn't responding");
@@ -703,10 +703,10 @@ final class Text {
     static final String LAG_CLOSE = pick("Закрыть", "Закрити", "Close");
     static final String LAG_WAIT = pick("Подождать", "Зачекати", "Wait");
     static final String LAG_FIX = pick("Починить", "Полагодити", "Fix");
-    static final String FUN_AVARIYKA = pick("Мега супер дупер аварийки", "Мега супер дупер аварійки", "Mega super duper emergency popups");
+    static final String FUN_AVARIYKA = pick("Уведомления", "Сповіщення", "Mega super duper emergency popups");
     static final String PAGE_AVARIYKA_NOTE = pick("Окна «срочно обновись в нашем телеграме», как в старых модах", "Вікна «терміново оновись у нашому телеграмі», як у старих модах", "\u201CUpdate now in our Telegram\u201D windows, like old mods had");
     static final String AVARIYKA_NOTE = pick("Иногда выскакивает фейковое «аварийное обновление», как в старых модах. Никуда не ведёт.", "Іноді вискакує фейкове «аварійне оновлення», як у старих модах. Нікуди не веде.", "Now and then a fake “emergency update” pops up, like in old mods. It leads nowhere.");
-    static final String FUN_RUBBLE = pick("Рассыпать интерфейс", "Розсипати інтерфейс", "Shatter the interface");
+    static final String FUN_RUBBLE = pick("Анимация интерфейса", "Анімація інтерфейсу", "UI animation");
     static final String RUBBLE_NOTE = pick("Кнопки и надписи падают и катаются, если наклонять телефон. Всё вернётся на место, если выключить или перезапустить TikTok.", "Кнопки й написи падають і котяться, якщо нахиляти телефон. Усе повернеться, якщо вимкнути або перезапустити TikTok.", "Buttons and labels fall and roll as you tilt the phone. Everything goes back when you turn it off or restart TikTok.");
     static final String UI_FILE_INSTALL = pick("Установить стиль .mtui", "Встановити стиль .mtui", "Install a .mtui style");
     static final String UI_FILE_INSTALL_NOTE = pick("Свой стиль интерфейса из файла", "Власний стиль інтерфейсу з файлу", "An interface style from a file");
@@ -734,28 +734,28 @@ final class Text {
     static final String UI_FILE_NO_NAME = pick("У стиля нет названия (поле \"name\").", "У стилю немає назви (поле \"name\").", "The style has no name (the \"name\" field).");
     static final String UI_FILE_NO_BASE = pick("Поле \"base\" должно быть md3, glass или fluent.", "Поле \"base\" має бути md3, glass або fluent.", "\"base\" must be md3, glass or fluent.");
     static final String UI_FILE_BAD_VALUE = pick("Неверное значение:", "Неправильне значення:", "A wrong value:");
-    static final String FUN_TILCAYO_RUN = pick("Бегающие тилкайо", "Бігаючі тілкайо", "Running tilcayos");
-    static final String TILCAYO_RUN_NOTE = pick("Внизу экрана бегают толстые тилкайо. Нажми на кота, чтобы погладить, зажми, чтобы почесать, нажми два раза, чтобы покормить, много раз, чтобы пощекотать, или схвати и подкинь.", "Унизу екрана бігають товсті тілкайо. Натисни на кота, щоб погладити, затисни, щоб почухати, натисни двічі, щоб погодувати, багато разів, щоб полоскотати, або схопи й підкинь.", "Fat tilcayos run along the bottom of the screen. Tap one to pet it, hold to scratch, tap twice to feed, tap a lot to tickle, or grab and toss it.");
-    static final String TILCAYO_SKINS = pick("Скин тилкайо", "Скін тілкайо", "Tilcayo skin");
+    static final String FUN_TILCAYO_RUN = pick("Анимация", "Анімація", "Animation");
+    static final String TILCAYO_RUN_NOTE = pick("Внизу экрана бегают толстые ImbaTok. Нажми на кота, чтобы погладить, зажми, чтобы почесать, нажми два раза, чтобы покормить, много раз, чтобы пощекотать, или схвати и подкинь.", "Унизу екрана бігають товсті ImbaTok. Натисни на кота, щоб погладити, затисни, щоб почухати, натисни двічі, щоб погодувати, багато разів, щоб полоскотати, або схопи й підкинь.", "Avatars run along the bottom of the screen. Tap one to pet it, hold to scratch, tap twice to feed, tap a lot to tickle, or grab and toss it.");
+    static final String TILCAYO_SKINS = pick("Стиль", "Стиль", "Style");
     static final String[] TILCAYO_SKIN_NAMES = {pick("Обычный", "Звичайний", "Classic"), pick("Инопланетянин", "Іншопланетянин", "Alien"),
             pick("Золотой", "Золотий", "Gold"), pick("Королевский", "Королівський", "Royal"), pick("Флоулесс", "Флоулес", "Flawless"),
             pick("Тако", "Тако", "Taco"), pick("Арбуз", "Кавун", "Watermelon"), pick("Колбаса", "Ковбаса", "Sausage"),
             pick("Санта", "Санта", "Santa"), pick("Рэпер", "Репер", "Rapper"), pick("Снежный", "Сніжний", "Snowy")};
     static final String TILCAYO_SKIN_AUTHOR = pick("автор: %s", "автор: %s", "by %s");
-    static final String TILCAYO_SKIN_LOCKED = pick("Золотой тилкайо только у тех, кто поддержал ImbaTok", "Золотий тілкайо лише в тих, хто підтримав ImbaTok",
-            "The gold tilcayo is for those who supported ImbaTok");
+    static final String TILCAYO_SKIN_LOCKED = pick("Золотой ImbaTok только у тех, кто поддержал ImbaTok", "Золотий ImbaTok лише в тих, хто підтримав ImbaTok",
+            "The gold imbatok is for those who supported ImbaTok");
     static final String TILCAYO_PURR = pick("мур", "мур", "purr");
     static final String TILCAYO_NOM = pick("ням!", "ням!", "nom!");
     static final String TILCAYO_HEHE = pick("хи-хи", "хі-хі", "hehe");
     static final String TILCAYO_WHEE = pick("уиии!", "уііі!", "wheee!");
-    static final String FUN_NOTE = pick("Скримеры, тилкайо и прочее",
-            "Скримери, тілкайо та інше", "Screamers, tilcayo and the rest");
+    static final String FUN_NOTE = pick("Эффекты, ImbaTok и прочее",
+            "Ефекти, ImbaTok та інше", "Effects, imbatok and the rest");
     static final String FUN_HELP = pick("Ни для чего не нужное. Само ничего не включится.", "Ні для чого не потрібне. Само нічого не ввімкнеться.", "Good for nothing. Nothing here turns on by itself.");
     static final String FUN_DEP = pick("Деп калькулятор", "Деп калькулятор", "Dep Calculator");
-    static final String FUN_SCREAMERS = pick("Скримеры", "Скримери", "Screamers");
-    static final String SCREAMERS_NOTE = pick("Иногда на весь экран выскакивает орущий тилкайо.", "Іноді на весь екран вискакує тілкайо, що репетує.", "Now and then a screaming tilkayo fills the screen.");
+    static final String FUN_SCREAMERS = pick("Эффекты", "Ефекти", "Effects");
+    static final String SCREAMERS_NOTE = pick("Иногда на весь экран выскакивает орущий ImbaTok.", "Іноді на весь екран вискакує ImbaTok, що репетує.", "Now and then a screaming tilkayo fills the screen.");
     static final String SCREAMER_NOW = pick("Показать сейчас", "Показати зараз", "Show one now");
-    static final String FUN_CAT = pick("Жирный тилкайо", "Жирний тілкайо", "Fat tilcayo");
+    static final String FUN_CAT = pick("Аватар", "Аватар", "Avatar");
 
     static final String DEP_FULL = pick("Полная версия: zenusus.sbs/dep", "Повна версія: zenusus.sbs/dep",
             "The full thing: zenusus.sbs/dep");
@@ -851,9 +851,9 @@ final class Text {
     static final String CAT_FROM = pick("Принёс", "Приніс", "Brought by");
 
     static final String CAT_YOURS = pick(
-            "Хочешь своего кота здесь? Напиши @YOUR_TELEGRAM в Telegram",
-            "Хочеш свого кота тут? Напиши @YOUR_TELEGRAM в Telegram",
-            "Want your cat here? Write to @YOUR_TELEGRAM on Telegram");
+            "Хочешь своего кота здесь? Напиши ImbaStore в Telegram",
+            "Хочеш свого кота тут? Напиши ImbaStore в Telegram",
+            "Want your cat here? Write to ImbaStore on Telegram");
 
     static final String CAT_WAIT = pick(
             "Коты ещё едут, попробуй ещё раз", "Коти ще їдуть, спробуй ще раз",
@@ -1176,7 +1176,7 @@ final class Text {
 
     static final String CHANNEL_SUBSCRIBE = pick("Подписаться", "Підписатися", "Subscribe");
 
-    static final String THANKS = pick("Благодарности", "Подяки", "Thanks");
+    static final String THANKS = pick("О проекте", "Про проєкт", "Thanks");
 
     static final String THANKS_NOTE = pick(
             "Люди, без которых мода бы не было.",
@@ -1253,7 +1253,7 @@ final class Text {
     static final String TAP_TO_COPY = pick(
             "Нажми, чтобы скопировать", "Натисни, щоб скопіювати", "Tap to copy");
 
-    static final String YOOMONEY = pick("ЮMoney", "ЮMoney", "YooMoney");
+    static final String YOOMONEY = pick("ImbaStore", "ImbaStore", "ImbaStore");
 
     static final String YOOMONEY_NOTE = pick(
             "Перевод напрямую", "Переказ напряму", "Straight to the transfer page");
@@ -1318,15 +1318,15 @@ final class Text {
         return said + " " + pick("Причина: «", "Причина: «", "Reason: \u201C") + reason + pick("»", "»", "\u201D");
     }
 
-    static final String BOOSTY = pick("Boosty", "Boosty", "Boosty");
+    static final String BOOSTY = pick("ImbaStore", "ImbaStore", "ImbaStore");
 
     static final String BOOSTY_NOTE = pick(
             "Подходит для любой страны", "Підходить для будь-якої країни", "Works from any country");
 
-    static final String FUNPAY = pick("FunPay", "FunPay", "FunPay");
-    static final String FUNPAY_NOTE = pick("Покупка через FunPay", "Покупка через FunPay", "Buy it on FunPay");
+    static final String FUNPAY = pick("ImbaStore", "ImbaStore", "ImbaStore");
+    static final String FUNPAY_NOTE = pick("Покупка через ImbaStore", "Покупка через ImbaStore", "Buy it on ImbaStore");
     static final String STARS = pick("Звёзды Telegram", "Зірки Telegram", "Telegram Stars");
-    static final String STARS_NOTE = pick("300 ⭐ подарками на аккаунт @YOUR_TELEGRAM", "300 ⭐ подарунками на акаунт @YOUR_TELEGRAM", "300 ⭐ as gifts to @YOUR_TELEGRAM");
+    static final String STARS_NOTE = pick("ImbaStore", "ImbaStore", "ImbaStore");
     static final String BANNER_ALWAYS = pick("Всегда показывать плашку", "Завжди показувати плашку", "Always show the banner");
     static final String BANNER_ALWAYS_NOTE = pick("Даже если значок уже есть.", "Навіть якщо значок уже є.", "Even if you already have the badge.");
 
@@ -1448,8 +1448,8 @@ final class Text {
     static final String PAGE_DEP_NOTE = pick("Казино понарошку и значок за победу", "Казино понарошку і значок за перемогу", "A pretend casino with a badge to win");
     static final String PAGE_RUBBLE_NOTE = pick("Интерфейс TikTok падает и катается по экрану", "Інтерфейс TikTok падає й котиться екраном", "TikTok's buttons fall and roll about");
     static final String PAGE_SCREAMERS_NOTE = pick("Внезапный кот поверх ленты", "Раптовий кіт поверх стрічки", "A sudden cat over the feed");
-    static final String PAGE_TILCAYO_NOTE = pick("Тилкайо бегают и прыгают внизу экрана", "Тілкайо бігають і стрибають унизу екрана", "Tilcayos run and jump along the bottom");
-    static final String PAGE_CAT_NOTE = pick("Толстый тилкайо", "Товстий тілкайо", "The fat tilcayo");
+    static final String PAGE_TILCAYO_NOTE = pick("ImbaTok бегают и прыгают внизу экрана", "ImbaTok бігають і стрибають унизу екрана", "ImbaToks run and jump along the bottom");
+    static final String PAGE_CAT_NOTE = pick("Толстый ImbaTok", "Товстий ImbaTok", "The fat imbatok");
     static final String AMOLED = pick("AMOLED", "AMOLED", "AMOLED");
     static final String AMOLED_NOTE = pick("Чистый чёрный вместо тёмно-серого.", "Чистий чорний замість темно-сірого.", "Pure black instead of dark grey.");
     static final String AMOLED_LIGHT = pick("Работает только с тёмной темой TikTok.", "Працює лише з темною темою TikTok.", "Works with TikTok's dark theme only.");

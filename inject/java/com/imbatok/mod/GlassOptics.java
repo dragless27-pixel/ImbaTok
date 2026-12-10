@@ -43,16 +43,20 @@ final class GlassOptics {
             if (now_) { worth = true; misses = 0; }
             else if (++misses >= 6) worth = false;
         }
-        if (worth && LiveGlass.available() && canvas.isHardwareAccelerated() && !failed) {
+        if (!PerformanceMode.isUltraOpt() && worth && LiveGlass.available() && canvas.isHardwareAccelerated() && !failed) {
             try {
                 if (live == null) live = new LiveGlass();
-                // Liquid glass is mostly clear, a breath of the surface's colour so words stay
-                // readable over a video; Fluent's acrylic is a tinted material
-                int tint = (colour & 0xffffff) | (Design.fluent() ? 0x99000000 : 0x2E000000);
+                boolean dark = Themes.isDark();
+                // Adaptive scrim/tint so glass stays legible over bright video and never turns flat white in light mode
+                int baseTint = Design.fluent()
+                        ? (dark ? 0xFF1A1B20 : 0xFFF4F4F8)
+                        : (dark ? 0xFF14161D : 0xFFEAECEF);
+                int tintAlpha = Design.fluent() ? 0x99000000 : (dark ? 0x52000000 : 0x64000000);
+                int tint = (baseTint & 0xffffff) | tintAlpha;
                 if (live.draw(canvas, view, bounds.left, bounds.top, local.width(), local.height(), top, bottom,
                         tint, !Design.fluent())) {
                     rim(canvas, top, density, press);
-                    veil(canvas,view,top,bottom,density,colour);
+                    veil(canvas, view, top, bottom, density, colour);
                     canvas.restoreToCount(save);
                     return;
                 }
@@ -62,16 +66,16 @@ final class GlassOptics {
                 android.util.Log.e("ImbaTokGlass", "Live glass could not be rendered", error);
             }
         }
-        // Older devices still get the same controls, readable tint and directional rim.
-        paint.setShader(null); paint.setStyle(Paint.Style.FILL);
-        paint.setColor((colour & 0xffffff) | (Design.fluent()?0x30000000:0x18000000));
-        canvas.drawRoundRect(local,top,top,paint);
-        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,density*.65f));
-        paint.setShader(new LinearGradient(0,0,local.width(),local.height(),Design.fluent()
-                ?new int[]{0x30ffffff,0x14ffffff}:new int[]{0x90ffffff,0x08ffffff,0x65ffffff},null,Shader.TileMode.CLAMP));
-        local.inset(density*.4f,density*.4f);canvas.drawRoundRect(local,top,top,paint);
-        paint.setShader(null);paint.setStyle(Paint.Style.FILL);
-        local.inset(-density*.4f,-density*.4f);veil(canvas,view,top,bottom,density,colour);
+        // Clean semi-transparent fallback for Ultra Optimization, older devices, or non-hardware canvases
+        boolean dark = Themes.isDark();
+        int fallbackRgb = dark ? 0x1A1C24 : 0xE6E9F0;
+        int fallbackAlpha = Design.fluent() ? (dark ? 0xCC000000 : 0xCC000000) : (dark ? 0xB8000000 : 0xBA000000);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(fallbackRgb | fallbackAlpha);
+        canvas.drawRoundRect(local, top, top, paint);
+        rim(canvas, top, density, press);
+        veil(canvas, view, top, bottom, density, colour);
         canvas.restoreToCount(save);
     }
 
@@ -80,13 +84,20 @@ final class GlassOptics {
     private boolean worth;
     private int misses;
 
-    /** The lit edge of the glass: brighter at the top left, where the light comes from. */
+    /** Auto-contrast ink color (light or dark) for text/icons rendered over glass. */
+    static int contrastInk(int bgColour) {
+        return NavBar.bright(bgColour) >= 0.52f ? 0xFF121318 : 0xFFF8F9FC;
+    }
+
+    /** The lit edge of the glass: adaptive for light and dark themes. */
     private void rim(Canvas canvas, float radius, float density, float press) {
+        boolean dark = Themes.isDark();
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(1f, density * .8f));
-        paint.setShader(new LinearGradient(0, 0, local.width(), local.height(), Design.fluent()
-                ? new int[]{0x30ffffff, 0x10ffffff}
-                : new int[]{0x8Cffffff, 0x14ffffff, 0x50ffffff}, null, Shader.TileMode.CLAMP));
+        paint.setStrokeWidth(Math.max(1f, density * .85f));
+        int[] grad = Design.fluent()
+                ? (dark ? new int[]{0x38ffffff, 0x12ffffff} : new int[]{0x99ffffff, 0x26000000})
+                : (dark ? new int[]{0x92ffffff, 0x18ffffff, 0x55ffffff} : new int[]{0xb0ffffff, 0x24000000, 0x44000000});
+        paint.setShader(new LinearGradient(0, 0, local.width(), local.height(), grad, null, Shader.TileMode.CLAMP));
         local.inset(density * .4f, density * .4f);
         float r = Math.min(radius, local.height() / 2f);
         canvas.drawRoundRect(local, r, r, paint);

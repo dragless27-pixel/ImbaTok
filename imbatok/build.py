@@ -597,12 +597,8 @@ class Build:
         # the anti-burn eye: two small transparent PNGs, drawn as they are
         for eye in ("burn_eye_open.png", "burn_eye_closed.png"):
             entries.append(("assets/imbatok/" + eye, os.path.join(asset_root, eye)))
-        # the fat tilcayo cut out of its background, for the running cats (TilcayoRun)
-        entries.append(("assets/imbatok/tilcayo_run.png", os.path.join(asset_root, "tilcayo_run.png")))
-        # its skins: alien, gold for supporters and crowned (assets/make_tilcayo_skins.py), and the
-        # ones people sent in, cut out of their photos
-        for skin in ("alien", "gold", "crown", "anime", "taco", "watermelon", "sausage", "santa", "rapper", "snow"):
-            entries.append(("assets/imbatok/tilcayo_run_%s.png" % skin, os.path.join(asset_root, "tilcayo_run_%s.png" % skin)))
+        # ImbaStore avatar used across settings previews
+        entries.append(("assets/imbatok/imbastore_avatar.png", os.path.join(asset_root, "imbastore_avatar.png")))
         # the default font (Nunito, rounded, with Cyrillic) and the chalk hand of the thanks page (Caveat),
         # both from Google Fonts under the OFL, which travels with them
         for font in ("nunito.ttf", "nunito-OFL.txt", "caveat.ttf", "caveat-OFL.txt"):
@@ -651,37 +647,18 @@ class Build:
 
     # --------------------------------------------------------- the icons
 
-    #: what ships, in the order the settings show them
+    #: what ships, in the order the settings show them (Android Adaptive Icon + legacy squircle)
     ICONS = [
-        ("grafiti", "Графити"),
-        ("shine", "Блестящий"),
-        ("tiktok", "Косплей на ТикТок"),
-        ("materialyou", "Imba You"),
-        ("material3", "Imba 3"),
-        ("doodle", "Doodle"),
-        ("glitch", "Глитч"),
-        ("google", "Google"),
-        ("dotted", "Точечная"),
-        ("terminal", "Терминал"),
-        ("yaai", "You are an idiot!"),
-        ("deltaimba", "DeltaImba"),
-        ("mteam", "Mteam"),
-        ("deled", "сиводня йа нарисават картино"),
-        ("imbacraft", "ImbaCraft"),
-        ("tigr", "айй тигрр"),
-        ("govno", "че за говно"),
-        ("glamour", "Гламурная"),
-        ("tilcayo", "Толстый тилкайо"),
-        # redrawn in 2.1.0. New ones go at the end: a launcher entry is named
-        # by its place here, and a place that changed would change the icon of
-        # whoever had picked it. The old two stay as they were, under Legacy
-        ("imbayou", "Imba You"),
-        ("imba3", "Imba 3"),
-        # 2.3.0: the default is the Vice City picture now, so the mint note is a choice like the others
-        ("classic", "Обычный ImbaTok"),
+        ("classic", "ImbaTok Classic"),
+        ("light", "ImbaTok Light"),
+        ("material_you", "Material You Dynamic"),
+        ("liquid_glass", "Liquid Glass"),
+        ("amoled", "AMOLED Black"),
+        ("neon_pulse", "Neon Pulse"),
     ]
 
     ICON_PACKAGE = 0x30
+    ICON_LAYER_PACKAGE = 0x32
     ICON_ALIAS = "com.imbatok.mod.Icon"
 
     def _default_icon_png(self) -> str:
@@ -760,23 +737,41 @@ class Build:
         self.detail("%d icons to choose from" % len(rows))
 
     def add_icon_choices(self, apk: Apk, arsc: Arsc, manifest: Axml):
-        """Put the icons in the apk, in the table, and in the manifest."""
+        """Put the 6 adaptive icons in the apk, in the table, and in the manifest."""
+        from . import vector as vector_module
         entry, target = manifest_module.launcher_entry(manifest)
-        # the aliases take the app's own name; only the picture differs. It
-        # said TikTok here, so picking any icon but the first also renamed the
-        # thing on the home screen
         label = LABEL
 
-        names = []
+        layer_entries = []
+        adaptive_entries = []
+        layer_idx = 0
         for index, (key, _label) in enumerate(self.ICONS):
-            path = "res/imbatok/%s.png" % key
+            legacy_path = "res/imbatok/%s.png" % key
             with open(self._icon_files()[index], "rb") as handle:
-                apk.add(path, handle.read())
-            names.append((key, path))
+                apk.add(legacy_path, handle.read())
 
-        extended = resadd.add_files(arsc.build(), self.ICON_PACKAGE, "mipmap", names)
-        self.detail("%d icons added to the resource table as package 0x%02X"
-                    % (len(names), self.ICON_PACKAGE))
+            bg_path = "res/imbatok/%s_bg.png" % key
+            fg_path = "res/imbatok/%s_fg.png" % key
+            mono_path = "res/imbatok/%s_mono.png" % key
+            for suffix, path_in_apk in (("_bg.png", bg_path), ("_fg.png", fg_path), ("_mono.png", mono_path)):
+                src_layer = os.path.join(self.root, "icons", "launcher", key + suffix)
+                with open(src_layer, "rb") as handle:
+                    apk.add(path_in_apk, handle.read())
+                layer_entries.append((key + suffix[:-4], path_in_apk))
+
+            bg_id = (self.ICON_LAYER_PACKAGE << 24) | (1 << 16) | layer_idx
+            fg_id = (self.ICON_LAYER_PACKAGE << 24) | (1 << 16) | (layer_idx + 1)
+            mono_id = (self.ICON_LAYER_PACKAGE << 24) | (1 << 16) | (layer_idx + 2)
+            layer_idx += 3
+
+            xml_path = "res/imbatok/%s_adaptive.xml" % key
+            apk.add(xml_path, vector_module.build_adaptive(bg_id, fg_id, mono_id))
+            adaptive_entries.append((key, legacy_path, xml_path))
+
+        table = resadd.add_files(arsc.build(), self.ICON_LAYER_PACKAGE, "drawable", layer_entries, "imbatok.layers")
+        extended = resadd.add_adaptive_icons(table, self.ICON_PACKAGE, adaptive_entries)
+        self.detail("%d adaptive icons added to the resource table as package 0x%02X"
+                    % (len(adaptive_entries), self.ICON_PACKAGE))
 
         for index, (key, name) in enumerate(self.ICONS):
             res_id = (self.ICON_PACKAGE << 24) | (1 << 16) | index

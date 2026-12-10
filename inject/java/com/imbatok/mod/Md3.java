@@ -724,7 +724,7 @@ final class Md3 {
                     int chosen = chosenIn(strip);
                     if (chosen != feedChosen) {
                         feedChosen = chosen;
-                        pills(strip, on(FEED), 2f, 13f, CHOSEN_OVER_VIDEO);
+                        springFeedPill(strip, on(FEED), chosen);
                     }
                     // TikTok gives the line its colour back when the feed under it changes
                     underline(strip, false);
@@ -822,6 +822,7 @@ final class Md3 {
             ViewGroup strip = (ViewGroup) words;
             if (!on(FEED)) {
                 Md3.strip(window);
+                Md3.strip(strip);
                 for (int i = 0; i < strip.getChildCount(); i++) Md3.strip(strip.getChildAt(i));
                 underline(strip, true);
                 feedTabs = new WeakReference<ViewGroup>(null);
@@ -892,6 +893,119 @@ final class Md3 {
                 strip(tab);
             }
         }
+    }
+
+    /** Liquid Glass spring-physics morphing pill for the top feed tabs ("Рекомендации / Подписки / ..."). */
+    private static void springFeedPill(ViewGroup strip, boolean on, int chosen) {
+        if (!on) {
+            strip(strip);
+            return;
+        }
+        Drawable bg = strip.getBackground();
+        SpringTabPill pill = bg instanceof SpringTabPill ? (SpringTabPill) bg : null;
+        if (pill == null) {
+            pill = new SpringTabPill(strip);
+            strip.setBackground(pill);
+        }
+        pill.moveTo(chosen);
+    }
+
+    private static final class SpringTabPill extends Drawable implements android.view.Choreographer.FrameCallback {
+        private final WeakReference<ViewGroup> host;
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF box = new RectF();
+        private float curX, curW, velX, velW, targetX, targetW;
+        private long lastNs;
+        private boolean initialized, running;
+
+        SpringTabPill(ViewGroup strip) {
+            this.host = new WeakReference<ViewGroup>(strip);
+            rim.setStyle(Paint.Style.STROKE);
+        }
+
+        void moveTo(int index) {
+            ViewGroup strip = host.get();
+            if (strip == null || index < 0 || index >= strip.getChildCount()) return;
+            View tab = strip.getChildAt(index);
+            float d = strip.getResources().getDisplayMetrics().density;
+            float padX = 2f * d;
+            targetX = tab.getLeft() - padX;
+            targetW = Math.max(24f * d, tab.getWidth() + padX * 2f);
+            if (!initialized || PerformanceMode.isUltraOpt() || tab.getWidth() <= 0) {
+                curX = targetX;
+                curW = targetW;
+                velX = 0f;
+                velW = 0f;
+                initialized = tab.getWidth() > 0;
+                invalidateSelf();
+                return;
+            }
+            if (!running) {
+                running = true;
+                lastNs = System.nanoTime();
+                android.view.Choreographer.getInstance().postFrameCallback(this);
+            }
+        }
+
+        @Override
+        public void doFrame(long frameTimeNanos) {
+            ViewGroup strip = host.get();
+            if (strip == null || !strip.isAttachedToWindow()) {
+                running = false;
+                return;
+            }
+            float dt = Math.min(0.032f, Math.max(0.004f, (frameTimeNanos - lastNs) / 1e9f));
+            lastNs = frameTimeNanos;
+            float stiffness = 280f;
+            float damping = 24f;
+            float ax = stiffness * (targetX - curX) - damping * velX;
+            float aw = stiffness * (targetW - curW) - damping * velW;
+            velX += ax * dt;
+            velW += aw * dt;
+            curX += velX * dt;
+            curW += velW * dt;
+            invalidateSelf();
+            if (Math.abs(targetX - curX) < 0.4f && Math.abs(targetW - curW) < 0.4f
+                    && Math.abs(velX) < 1f && Math.abs(velW) < 1f) {
+                curX = targetX;
+                curW = targetW;
+                velX = velW = 0f;
+                running = false;
+                invalidateSelf();
+            } else {
+                android.view.Choreographer.getInstance().postFrameCallback(this);
+            }
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            ViewGroup strip = host.get();
+            if (strip == null || curW <= 0f) return;
+            float d = strip.getResources().getDisplayMetrics().density;
+            float padY = 12f * d;
+            // Subtle liquid stretch during fast motion
+            float stretch = Math.min(4f * d, Math.abs(velX) * 0.004f);
+            Rect b = getBounds();
+            box.set(curX - stretch * 0.5f, b.top + padY, curX + curW + stretch * 0.5f, Math.max(b.top + padY + 4f * d, b.bottom - padY));
+            float r = box.height() / 2f;
+            if (!PerformanceMode.isUltraOpt() && Design.draw(canvas, this, strip, box, r, r, 0x36FFFFFF, 0f)) {
+                return;
+            }
+            // Translucent Liquid Glass capsule with specular rim
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(0x42FFFFFF);
+            canvas.drawRoundRect(box, r, r, fill);
+            rim.setStrokeWidth(Math.max(1f, d * 0.75f));
+            rim.setShader(new android.graphics.LinearGradient(box.left, box.top, box.right, box.bottom,
+                    new int[]{0x99FFFFFF, 0x22FFFFFF, 0x66FFFFFF}, null, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(box, r, r, rim);
+            rim.setShader(null);
+        }
+
+        @Override public void setAlpha(int alpha) { fill.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter colorFilter) { fill.setColorFilter(colorFilter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     private static java.lang.reflect.Method linePaint;

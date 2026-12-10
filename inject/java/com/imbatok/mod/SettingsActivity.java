@@ -88,22 +88,14 @@ public class SettingsActivity extends Activity {
     /** Where the mod, its people and its money live. */
     private static final String CHANNEL = "https://t.me/YOUR_IMBATOK_CHANNEL";
     private static final String FORUM = "https://t.me/YOUR_IMBATOK_CHAT";
-    private static final String OWNER_TELEGRAM = "https://t.me/YOUR_TELEGRAM";
-    private static final String OWNER_TIKTOK =
-            "https://tiktok.com/@YOUR_TIKTOK";
     /** Where a receipt goes: the channel's own messages, not somebody's inbox. */
-    private static final String CHANNEL_WRITE = "https://t.me/YOUR_IMBATOK_CHANNEL?direct";
     private static final String TTCUZ = "https://t.me/YOUR_IMBATOK_CHANNEL";
     private static final String GIT = "https://github.com/dragless27-pixel/ImbaTok";
     private static final String DOCS_PLUGINS =
             "https://github.com/dragless27-pixel/ImbaTok/blob/main/docs/plugins.md";
     private static final String DOCS_STYLES =
             "https://github.com/dragless27-pixel/ImbaTok/blob/main/docs/mtui.md";
-    private static final String YOOMONEY = "https://imbatok.example.com/donate/yoomoney";
-    private static final String BOOSTY = "https://imbatok.example.com/donate/boosty";
-    private static final String FUNPAY = "https://imbatok.example.com/donate/funpay";
     /** Stars go as gifts to this account; the link opens it in Telegram. */
-    private static final String STARS = "https://t.me/YOUR_TELEGRAM";
 
     private boolean countriesOpen;
     private boolean accentOpen;
@@ -137,6 +129,7 @@ public class SettingsActivity extends Activity {
             new Shelf(1, "md3", "view_compact", Text.MD3_TIKTOK, Text.PAGE_MD3_NOTE, Text.MD3_TIKTOK),
             new Shelf(1, "theme", "contrast", Text.THEME, Text.PAGE_THEME_NOTE, Text.THEME),
             new Shelf(1, "font", "text_fields", Text.FONT, Text.PAGE_FONT_NOTE, Text.FONT),
+            new Shelf(1, "rail_style", "tune", Local.of("Стиль кнопок ленты"), Local.of("Формы Material 3, подложка и иконка лайка"), Local.of("Стиль кнопок ленты")),
             new Shelf(1, "typing", "edit", TYPING, TYPING_NOTE, TYPING),
             new Shelf(1, "motionblur", "animation", MOTION_BLUR, MOTION_BLUR_NOTE, MOTION_BLUR),
             new Shelf(2, "badges", "verified", Text.BADGES, Text.PAGE_BADGES_NOTE, Text.BADGES),
@@ -158,17 +151,10 @@ public class SettingsActivity extends Activity {
             new Shelf(4, "diary", "article", Text.DIARY, Text.PAGE_DIARY_NOTE, Text.DIARY),
             new Shelf(5, "update", "update", Text.UPDATE, Text.PAGE_UPDATE_NOTE, Text.CHANNEL, Text.UPDATE),
             new Shelf(5, "links", "link", Text.LINKS, Text.PAGE_LINKS_NOTE, Text.LINKS),
-            new Shelf(5, "thanks", "favorite_border", Text.THANKS, Text.PAGE_THANKS_NOTE, Text.THANKS),
             new Shelf(6, "plugins", "extension", Text.PLUGINS, "", Text.PLUGINS),
             new Shelf(7, "ghost", "visibility_off", GHOST, GHOST_NOTE, GHOST),
             new Shelf(7, "streaks", "schedule", Text.STREAKS, Text.PAGE_STREAKS_NOTE, Text.STREAKS),
             new Shelf(7, "notifications", "notifications", Text.NOTIFICATIONS, Text.PAGE_NOTIFICATIONS_NOTE, Text.NOTIFICATIONS),
-            new Shelf(8, "rubble", "open_with", Text.FUN_RUBBLE, Text.PAGE_RUBBLE_NOTE, Text.FUN_RUBBLE),
-            new Shelf(8, "tilcayo", "animation", Text.FUN_TILCAYO_RUN, Text.PAGE_TILCAYO_NOTE, Text.FUN_TILCAYO_RUN),
-            new Shelf(8, "screamers", "animation", Text.FUN_SCREAMERS, Text.PAGE_SCREAMERS_NOTE, Text.FUN_SCREAMERS),
-            new Shelf(8, "avariyka", "notifications", Text.FUN_AVARIYKA, Text.PAGE_AVARIYKA_NOTE, Text.FUN_AVARIYKA),
-            new Shelf(8, "lag", "bug_report", Text.FUN_LAG, "", Text.FUN_LAG),
-            new Shelf(8, "cat", "image", Text.FUN_CAT, Text.PAGE_CAT_NOTE, Text.FUN_CAT),
         };
         return shelves;
     }
@@ -664,13 +650,6 @@ public class SettingsActivity extends Activity {
         column.removeAllViews();
         topBar = null;
         column.addView(backArrow());
-        if (settingsGroup == DONATE_PAGE) {
-            column.addView(title(Text.DONATE_BANNER));
-            donatePage();
-            showRestartBar();
-            restoreScroll(0);
-            return;
-        }
         if (settingsGroup == STATS_PAGE) {
             column.addView(title(Local.of("Статистика видео")));
             statsPage();
@@ -703,8 +682,6 @@ public class SettingsActivity extends Activity {
         // a search builds every page as if to show it, reads them, and shows what it found instead
         final boolean searching = searchQuery.length() > 0;
         if (settingsGroup == 0 && !searching) {
-            if (Badges.freeStillOpen() && !Mine.hasFree()) column.addView(freeBanner());
-            if (!donateClosed && (!supporter() || bannerAlways())) column.addView(donateBanner());
             column.addView(groupNavigation());
             column.addView(wrap(actionRow("info",Local.of("Обучение"),null,() -> Tutorial.show(this))));
             column.addView(versions());
@@ -753,7 +730,7 @@ public class SettingsActivity extends Activity {
             if (!long_.isEmpty()) { column.addView(shelfList(long_), contentStart); from++; }
             filterSections(from, inline);
         } else filterGroup(contentStart);
-        column.addView(versions());
+        if (settingsGroup == 5) column.addView(versions());
 
         showRestartBar();
         restoreScroll(previousScroll);
@@ -789,6 +766,8 @@ public class SettingsActivity extends Activity {
         LinearLayout shapes = card();
         shapes.addView(avatarShapes());
         column.addView(wrap(shapes));
+
+        railStyleCards();
 
         loading = card();
         final SettingsArt.Phone md3Phone = phone("md3");
@@ -929,6 +908,10 @@ public class SettingsActivity extends Activity {
             strip.hide(SettingsPictures.Feed.LIVE, on).settle();
         }));
         feed.addView(line());
+        feed.addView(toggleRow("group", Text.HIDE_SUGGESTIONS, Feed.hides(Feed.KEY_SUGGESTIONS), on -> {
+            Feed.setHides(Feed.KEY_SUGGESTIONS, on);
+        }));
+        feed.addView(line());
         feed.addView(toggleRow("image", Text.HIDE_PHOTOS, Feed.hides(Feed.KEY_PHOTOS), on -> {
             Feed.setHides(Feed.KEY_PHOTOS, on);
             strip.hide(SettingsPictures.Feed.PHOTO, on).settle();
@@ -1002,6 +985,18 @@ public class SettingsActivity extends Activity {
             Flags.set(Flags.KEY_SPEED_LOCK, on);
             speedArt.set(PlayerTools.speed(), on);
         }));
+        video.addView(line());
+        video.addView(liveToggleRow("speed", Local.of("Ультра оптимизация"), PerformanceMode.isUltraOpt(), on -> {
+            if (!on) { PerformanceMode.setMode(this, PerformanceMode.MODE_NORMAL); rebuildAfterSwitchAnimation(); return; }
+            confirmPerformanceMode(PerformanceMode.MODE_ULTRA_OPT);
+        }));
+        video.addView(quiet(Local.of("Максимальный FPS и плавность, упрощение тяжёлых блюров и предзагрузки.")));
+        video.addView(line());
+        video.addView(liveToggleRow("hd", Local.of("Ультра качество"), PerformanceMode.isUltraQuality(), on -> {
+            if (!on) { PerformanceMode.setMode(this, PerformanceMode.MODE_NORMAL); rebuildAfterSwitchAnimation(); return; }
+            confirmPerformanceMode(PerformanceMode.MODE_ULTRA_QUALITY);
+        }));
+        video.addView(quiet(Local.of("Максимум разрешения/битрейта (1080p/60fps/HDR) и эффектов Liquid Glass.")));
 
         column.addView(wrap(video));
 
@@ -1198,13 +1193,15 @@ public class SettingsActivity extends Activity {
 
         column.addView(section(Text.LINKS));
         LinearLayout links = card();
-        links.addView(linkRow("group", Text.FORUM, "@imbagramforum", FORUM));
+        links.addView(actionRow("info", "ImbaTok", Local.of("Автор: ImbaStore"), () -> {}));
         links.addView(line());
-        links.addView(linkRow("extension", Text.SOURCE, "imbatok/ImbaTok", GIT));
+        links.addView(linkRow("extension", Text.SOURCE, "dragless27-pixel/ImbaTok", GIT));
         column.addView(wrap(links));
 
         column.addView(section(Text.DIAGNOSTICS));
         LinearLayout diagnostics = card();
+        diagnostics.addView(actionRow("restart", Text.RESTART, Local.of("Применить настройки, требующие перезапуска"), this::restartTikTok));
+        diagnostics.addView(line());
         diagnostics.addView(liveToggleRow("bug_report", Local.of("Отчёты о сбоях"),CrashReports.enabled(this),on->CrashReports.set(this,on)));
         diagnostics.addView(quiet(Local.of("Технический стек сбоя, без сообщений и аккаунта.")));
         diagnostics.addView(quiet(Diagnostics.report()));
@@ -1226,56 +1223,6 @@ public class SettingsActivity extends Activity {
         }
         if (DevMode.isOn()) addDeveloperRows(diary);
         column.addView(wrap(diary));
-
-        column.addView(section(Text.THANKS));
-        donateAnchor = wrap(actionRow("favorite_border", Text.THANKS, Text.PAGE_THANKS_NOTE, this::showThanks));
-        column.addView(donateAnchor);
-
-        column.addView(section(Text.FUN_SCREAMERS));
-        LinearLayout screamers = card();
-        screamers.addView(new SettingsPictures.Scream(this, skin));
-        screamers.addView(liveToggleRow("animation", Text.FUN_SCREAMERS, Screamer.isOn(this),
-                on -> Screamer.set(this, on)));
-        screamers.addView(quiet(Text.SCREAMERS_NOTE));
-        screamers.addView(line());
-        screamers.addView(liveToggleRow("volume_up", Text.SCREAMER_SOUND, Screamer.loud(this),
-                on -> Screamer.setLoud(this, on)));
-        screamers.addView(line());
-        screamers.addView(actionRow("play_arrow", Text.SCREAMER_NOW, null, () -> Screamer.now(this)));
-        column.addView(wrap(screamers));
-
-        column.addView(section(Text.FUN_RUBBLE));
-        LinearLayout rubble = card();
-        rubble.addView(new SettingsPictures.Fall(this, skin));
-        rubble.addView(liveToggleRow("open_with", Text.FUN_RUBBLE, Rubble.on(), on -> { if (on) Rubble.arm(this); else Rubble.stop(); }));
-        rubble.addView(quiet(Text.RUBBLE_NOTE));
-        column.addView(wrap(rubble));
-
-        column.addView(section(Text.FUN_TILCAYO_RUN));
-        LinearLayout runway = card();
-        runway.addView(new TilcayoRun.Runway(this, false),
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(130)));
-        runway.addView(liveToggleRow("animation", Text.FUN_TILCAYO_RUN, TilcayoRun.isOn(this), on -> TilcayoRun.set(this, on)));
-        runway.addView(quiet(Text.TILCAYO_RUN_NOTE));
-        runway.addView(line());
-        runway.addView(labeled(Text.TILCAYO_SKINS, tilcayoSkins()));
-        column.addView(wrap(runway));
-
-        column.addView(section(Text.FUN_AVARIYKA));
-        LinearLayout avariyka = card();
-        avariyka.addView(new SettingsPictures.Emergency(this, skin));
-        avariyka.addView(liveToggleRow("notifications", Text.FUN_AVARIYKA, Avariyka.isOn(this), on -> Avariyka.set(this, on)));
-        avariyka.addView(quiet(Text.AVARIYKA_NOTE));
-        column.addView(wrap(avariyka));
-
-        column.addView(section(Text.FUN_LAG));
-        LinearLayout lag = card();
-        lag.addView(liveToggleRow("bug_report", Text.FUN_LAG, FakeLag.isOn(this), on -> FakeLag.set(this, on)));
-        lag.addView(quiet(Text.LAG_NOTE));
-        column.addView(wrap(lag));
-
-        column.addView(section(Text.FUN_CAT));
-        column.addView(fatCat());
 
         // from LotusTok (@saintcursed), with the ghost and long comments from the TT Extras plugin
         // the interface editor is held back until it is reliable: built, not shown
@@ -1391,45 +1338,7 @@ public class SettingsActivity extends Activity {
 
     }
 
-    /** The fat tilcayo, as wide as the screen will have him. */
-    private View fatCat() {
-        final ImageView cat = new ImageView(this);
-        cat.setAdjustViewBounds(true);
-        cat.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        cat.setContentDescription(Text.FUN_CAT);
-        GradientDrawable round = new GradientDrawable();
-        round.setColor(skin.card);
-        round.setCornerRadius(dp(28));
-        cat.setBackground(round);
-        cat.setClipToOutline(true);
-        cat.setMinimumHeight(dp(160));
-        if (fatCatPicture != null) {
-            cat.setImageBitmap(fatCatPicture);
-        } else {
-            final Context app = getApplicationContext();
-            Net.away("fat cat", () -> {
-                try {
-                    byte[] raw = Cats.fat(app);
-                    if (raw == null) return;
-                    final android.graphics.Bitmap picture =
-                            android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
-                    runOnUiThread(() -> {
-                        fatCatPicture = picture;
-                        if (picture != null && cat.isAttachedToWindow()) cat.setImageBitmap(picture);
-                    });
-                } catch (Throwable error) {
-                    Diary.note("fat cat: " + error);
-                }
-            });
-        }
-        LinearLayout box = new LinearLayout(this);
-        box.setPadding(edge(), 0, edge(), dp(6));
-        box.addView(cat, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return box;
-    }
-
-    private static android.graphics.Bitmap fatCatPicture;
+    
 
     /** A row that opens something, with a word or two beside its name saying what kind of thing it is. */
     private View chipRow(String picture, String title, String[] chips, final Runnable action) {
@@ -1496,8 +1405,15 @@ public class SettingsActivity extends Activity {
      * while the page scrolls under it, and it is built again on every rebuild
      * because the accent it is painted with may be what just changed.
      */
+    private static final String KEY_RESTART_HIDDEN = "restart_banner_hidden";
+
+    private boolean isRestartBannerHidden() {
+        return AccountAppearance.prefs(this).getBoolean(KEY_RESTART_HIDDEN, false);
+    }
+
     private void showRestartBar() {
-        if (pending && restartBar == null) {
+        boolean show = pending && !isRestartBannerHidden();
+        if (show && restartBar == null) {
             restartBar = restartBar();
             FrameLayout.LayoutParams floating = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1505,8 +1421,13 @@ public class SettingsActivity extends Activity {
             floating.setMargins(dp(12), 0, dp(12), dp(12) + navigationBar());
             root.addView(restartBar, floating);
             Motion.rise(restartBar);
+            restartBar.post(() -> {
+                if (restartBar != null && column != null) {
+                    column.setPadding(0, statusBar(), 0, dp(32) + restartBar.getHeight() + dp(16) + navigationBar());
+                }
+            });
         }
-        if (pending && restartBar instanceof LinearLayout) {
+        if (show && restartBar instanceof LinearLayout) {
             LinearLayout bar = (LinearLayout)restartBar;
             styleRestartBar(bar);
             restartSymbol.colour(Accent.colour());
@@ -1515,23 +1436,24 @@ public class SettingsActivity extends Activity {
             restartBackground.setColor(Accent.colour());
         }
         // Keep an existing bar in place: rebuilding rows must not replay its entrance.
-        if (!pending && restartBar != null) {
+        if (!show && restartBar != null) {
             restartBar.animate().withEndAction(null).cancel();
             root.removeView(restartBar);
             restartBar = null;
             restartSymbol=null;restartWhy=null;restartAction=null;restartBackground=null;
         }
         column.setPadding(0, statusBar(), 0,
-                dp(32) + (pending ? dp(92) + navigationBar() : 0));
+                dp(32) + (show ? dp(116) + navigationBar() : 0));
     }
 
-    /** The restart bar floats: a rounded tonal container with the accent laid over it. */
+    /** The restart bar floats: a high-contrast rounded tonal container with the accent laid over it. */
     private void styleRestartBar(LinearLayout bar) {
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(Expressive.mix(skin.card, Accent.colour(), 0.22f));
-        shape.setCornerRadius(dp(28));
+        shape.setColor(Expressive.mix(skin.card, Accent.colour(), 0.28f));
+        shape.setStroke(dp(1), (Accent.colour() & 0x00FFFFFF) | 0x88000000);
+        shape.setCornerRadius(dp(24));
         bar.setBackground(shape);
-        bar.setElevation(dp(6));
+        bar.setElevation(dp(10));
     }
 
     /** A setting changed: redraw, and from now on the bar is up. */
@@ -1584,81 +1506,12 @@ public class SettingsActivity extends Activity {
         return false;
     }
 
-    /** Whether this account already wears the supporter's badge, hidden or shown. */
+    /** Local gradient and customization unlocked for all ImbaTok users. */
     private static boolean supporter() {
-        try {
-            if (Mine.holds(Tester.SUPPORTER)) return true;
-            Badges.Badge[] worn = Badges.of(Account.id());
-            if (worn != null) for (Badges.Badge one : worn) if (one != null && Tester.SUPPORTER.equals(one.id)) return true;
-        } catch (Throwable ignored) {}
-        return false;
+        return true;
     }
 
-    private View donateBanner() {
-        // a filled card: a title, one line of what it gives, one button; how to
-        // pay and where to write are on the page the button opens
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(8), dp(8), dp(16));
-        GradientDrawable background = new GradientDrawable();
-        background.setCornerRadius(dp(Design.frosted() ? 18 : 12));
-        background.setColor(skin.card);
-        card.setBackground(background);
-
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView head = new TextView(this);
-        head.setText(Text.DONATE_BANNER);
-        head.setTextColor(skin.text);
-        M3Type.line(head, 16, 0.15f);
-        head.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        top.addView(head, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        ImageView close = new ImageView(this);
-        close.setImageDrawable(SettingsGlyph.make("close", skin.muted()));
-        close.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        close.setPadding(dp(12), dp(12), dp(12), dp(12));
-        close.setContentDescription(Text.CLOSE);
-        Motion.press(close);
-        close.setOnClickListener(v -> {
-            donateClosed = true;
-            View banner = card;
-            ViewGroup holder = banner.getParent() instanceof ViewGroup ? (ViewGroup) banner.getParent() : null;
-            View gone = holder != null && holder != column ? holder : banner;
-            gone.animate().alpha(0f).setDuration(160).withEndAction(() -> rebuild()).start();
-        });
-        top.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        card.addView(top);
-
-        TextView body = new TextView(this);
-        body.setText(Text.DONATE_BANNER_TEXT);
-        body.setTextColor(skin.muted());
-        M3Type.bodyMedium(body);
-        body.setPadding(0, 0, dp(8), 0);
-        card.addView(body);
-
-        TextView go = new TextView(this);
-        go.setText(Text.DONATE_BANNER_BUTTON);
-        go.setTextColor(onAccent());
-        M3Type.line(go, 14, 0.1f);
-        go.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        go.setGravity(Gravity.CENTER);
-        go.setPadding(dp(24), 0, dp(24), 0);
-        go.setBackground(Expressive.tile(this, Accent.colour(), 0x33FFFFFF, dp(20), dp(20), dp(8)));
-        go.setOnClickListener(v -> showDonations());
-        LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
-        below.topMargin = dp(16);
-        below.gravity = Gravity.END;
-        below.rightMargin = dp(8);
-        card.addView(go, below);
-
-        LinearLayout holder = new LinearLayout(this);
-        holder.setPadding(edge(), dp(8), edge(), dp(2));
-        holder.addView(card, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return holder;
-    }
+    
 
     /**
      * Ask once, on the third time this screen is opened.
@@ -1679,7 +1532,7 @@ public class SettingsActivity extends Activity {
             prefs.edit().putBoolean(ASKED, true).apply();
 
             column.post(() -> Popup.ask(this, Text.REMIND_TITLE, Text.REMIND_TEXT,
-                    Text.REMIND_MORE, this::showDonations,
+                    Text.REMIND_MORE, () -> {},
                     Text.REMIND_NEVER, null,
                     null, null));
         } catch (Throwable error) {
@@ -1954,49 +1807,9 @@ public class SettingsActivity extends Activity {
     /** Not one of the shelves: the page the "donate" button opens, and nothing else does. */
     private static final int DONATE_PAGE = 99;
 
-    private void showDonations() {
-        settingsGroup = DONATE_PAGE;
-        searchQuery = "";
-        rebuild();
-    }
+    
 
-    /**
-     * How to get the badge, as three things to do in order.
-     *
-     * The button used to open the list of thanks and scroll to the card number
-     * at the bottom of it, and people who had just decided to pay were left
-     * looking at credits, wondering what to do next. This says it: pay here,
-     * copy this, write there.
-     */
-    private void donatePage() {
-        LinearLayout what = card();
-        what.addView(quiet(Text.DONATE_BANNER_TEXT));
-        column.addView(wrap(what));
-
-        column.addView(section(Text.DONATE_STEP_PAY));
-        LinearLayout pay = card();
-        pay.addView(linkRow("star", Text.YOOMONEY, Text.YOOMONEY_NOTE, YOOMONEY));
-        pay.addView(line());
-        pay.addView(linkRow("public", Text.BOOSTY, Text.BOOSTY_NOTE, BOOSTY));
-        pay.addView(line());
-        pay.addView(linkRow("public", Text.FUNPAY, Text.FUNPAY_NOTE, FUNPAY));
-        pay.addView(line());
-        pay.addView(linkRow("star", Text.STARS, Text.STARS_NOTE, STARS));
-        column.addView(wrap(pay));
-
-        column.addView(section(Text.DONATE_STEP_ID));
-        LinearLayout mine = card();
-        mine.addView(idRow(Text.ACCOUNT_ID, Account.id()));
-        mine.addView(quiet(Text.DONATE_ID_NOTE));
-        column.addView(wrap(mine));
-
-        column.addView(section(Text.DONATE_STEP_WRITE));
-        LinearLayout write = card();
-        write.addView(actionRow("chat", Text.DONATE_BANNER_WRITE, Text.DONATE_WRITE_NOTE,
-                () -> open(CHANNEL_WRITE)));
-        write.addView(quiet(Text.DONATE_AFTER));
-        column.addView(wrap(write));
-    }
+    
 
     private void rebuildAfterSwitchAnimation() {
         if (rebuildQueued) column.removeCallbacks(delayedRebuild);
@@ -2193,17 +2006,7 @@ public class SettingsActivity extends Activity {
 
     /** The badges anybody can still get, each with what it takes and the button that starts on it. */
     private void badgesToGet() {
-        if (!Proof.proved()) {
-            LinearLayout prove = card();
-            prove.addView(proveRow());
-            column.addView(wrap(prove));
-        }
-        column.addView(wrap(getCard(Tester.SUPPORTER,
-                Local.of("Поддержать разработку ImbaTok. Вместе со значком даётся золотая рамка на аватарку и градиент ника."),
-                Local.of("Поддержать"), this::showDonations)));
-        column.addView(wrap(getCard("imbachat",
-                Local.of("Зарегистрироваться в ImbaTok Chat, худшей соцсети на свете, и заработать там 30 💎 за посты. Потом взять код в настройках аккаунта ImbaTok Chat и ввести его здесь. Только для личных аккаунтов, не каналов и не ботов."),
-                Local.of("Ввести код"), this::askChatCode)));
+        column.addView(wrap(quiet(Local.of("Значки профиля синхронизируются автоматически."))));
     }
 
     private LinearLayout getCard(String id, String how, String act, Runnable action) {
@@ -2229,44 +2032,7 @@ public class SettingsActivity extends Activity {
     }
 
     /** The code ImbaTok Chat shows, typed in here; what ImbaTok Chat says back is said here as it is. */
-    private void askChatCode() {
-        if (!Proof.proved()) {
-            proveAccount();
-            return;
-        }
-        final Panel panel = Panel.with(this, skin, Local.of("Код из ImbaTok Chat"));
-        panel.text(Local.of("Его показывает ImbaTok Chat в настройках, в разделе «Аккаунт»: «Привязать ImbaTok». Код живёт 15 минут."));
-        final android.widget.EditText code = panel.field("ABC123");
-        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        code.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(6), new android.text.InputFilter.AllCaps()});
-        panel.primaryKeepOpen(Local.of("Получить значок"), new Panel.Click() {
-            @Override public void on() {
-                String typed = code.getText().toString().trim();
-                if (typed.length() != 6) {
-                    code.setError(Local.of("В коде 6 букв и цифр"));
-                    return;
-                }
-                Mine.takeChatBadge(typed, (ok, trouble) -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    if (ok) {
-                        panel.close();
-                        Screen.say(Local.of("Значок «Выжил в ImbaTok Chat» твой"));
-                        ordering = null;
-                        badgesTab = 0;
-                        rebuild();
-                        return;
-                    }
-                    if (Mine.PROVE.equals(trouble)) {
-                        panel.close();
-                        proveAccount();
-                        return;
-                    }
-                    code.setError(trouble.length() > 0 ? trouble : Local.of("Не получилось, попробуй ещё раз"));
-                });
-            }
-        });
-        panel.quiet(Local.of("Отмена"), null).show();
-    }
+    
 
     private View mineHead() {
         LinearLayout row = row();
@@ -2425,59 +2191,7 @@ public class SettingsActivity extends Activity {
     }
 
     /** The one that is free until it is not. */
-    private View freeBanner() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(16), dp(18), dp(16));
-
-        GradientDrawable background = new GradientDrawable();
-        background.setCornerRadius(Math.max(skin.radius, dp(18)));
-        background.setColor(blend(0xFF40E0D0, skin.card, 0.82f));
-        card.setBackground(background);
-
-        TextView head = new TextView(this);
-        head.setText(Text.FREE_BADGE);
-        head.setTextColor(skin.text);
-        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
-        card.addView(head);
-
-        TextView body = new TextView(this);
-        body.setText(Text.FREE_BADGE_TEXT);
-        body.setTextColor(skin.text);
-        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        body.setPadding(0, dp(4), 0, 0);
-        card.addView(body);
-
-        TextView take = new TextView(this);
-        take.setText(Text.FREE_BADGE_TAKE);
-        take.setTextColor(0xFF10221F);
-        take.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        take.setTypeface(Typeface.DEFAULT_BOLD);
-        take.setGravity(Gravity.CENTER);
-        take.setPadding(0, dp(11), 0, dp(11));
-        GradientDrawable pill = new GradientDrawable();
-        pill.setColor(0xFF40E0D0);
-        pill.setCornerRadius(dp(14));
-        take.setBackground(pill);
-        LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        below.topMargin = dp(14);
-        take.setOnClickListener(v -> {
-            if (!Mine.everAsked()) {
-                Mine.ask(() -> Mine.takeFree(this::tookFree));
-                return;
-            }
-            Mine.takeFree(this::tookFree);
-        });
-        card.addView(take, below);
-
-        LinearLayout holder = new LinearLayout(this);
-        holder.setPadding(dp(20), dp(14), dp(20), dp(2));
-        holder.addView(card, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return holder;
-    }
+    
 
     // ------------------------------------------- the typing animation's own settings
 
@@ -2519,7 +2233,42 @@ public class SettingsActivity extends Activity {
     }
 
     /** What the animation's own screen had, as rows of this one, in its look and theme. */
+    private boolean typingAdvancedOpen;
+
+    private void applyTypingPreset(int preset) {
+        android.content.SharedPreferences.Editor ed = animPrefs().edit();
+        if (preset == 0) { // Мягкий
+            ed.putBoolean("glow", false).putBoolean("slide", true).putBoolean("scale", true)
+              .putBoolean("blur", true).putBoolean("caret", true).putBoolean("liquid", false)
+              .putBoolean("particles", false).putInt("duration", 300).putInt("easing", 0);
+        } else if (preset == 1) { // Пружина
+            ed.putBoolean("glow", false).putBoolean("slide", true).putBoolean("scale", true)
+              .putBoolean("blur", true).putBoolean("caret", true).putBoolean("liquid", true)
+              .putBoolean("particles", true).putInt("duration", 260).putInt("easing", 4);
+        } else { // Неон
+            ed.putBoolean("glow", true).putInt("glow_mode", 0).putBoolean("gradient_text", true)
+              .putBoolean("slide", true).putBoolean("scale", true).putBoolean("caret", true)
+              .putBoolean("liquid", true).putBoolean("particles", true).putBoolean("send_particles", true);
+        }
+        ed.apply();
+        rebuild();
+    }
+
     private void textAnimationCards() {
+        LinearLayout presetsCard = card();
+        presetsCard.addView(labeled(Local.of("Пресеты анимации"), segmented(
+                new String[]{Local.of("Мягкий"), Local.of("Пружина"), Local.of("Неон")}, -1, this::applyTypingPreset)));
+        presetsCard.addView(line());
+        presetsCard.addView(actionRow("tune", Local.of("Расширенные настройки"),
+                typingAdvancedOpen ? Local.of("Свернуть") : Local.of("Свечение, кривые и частицы"), () -> {
+                    typingAdvancedOpen = !typingAdvancedOpen;
+                    rebuild();
+                }));
+        presetsCard.addView(line());
+        presetsCard.addView(actionRow("restore", Local.of("Сбросить по умолчанию"), null, () -> applyTypingPreset(1)));
+        column.addView(wrap(presetsCard));
+        if (!typingAdvancedOpen) return;
+
         column.addView(subhead(ta("Свечение текста (Glow)")));
         LinearLayout glow = card();
         glow.addView(animToggle("flare", "glow", ta("Свечение недавних букв (1.5 сек)"), false));
@@ -3131,70 +2880,6 @@ public class SettingsActivity extends Activity {
         return tile;
     }
 
-    /**
-     * The tilcayo's skins as tiles to scroll through: the picture, its name and who drew it, the one
-     * worn ringed. Gold is for supporters: for anybody else it is shown dimmed and says so.
-     */
-    private View tilcayoSkins() {
-        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
-        scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout strip = new LinearLayout(this);
-        strip.setOrientation(LinearLayout.HORIZONTAL);
-        strip.setPadding(edge(), dp(8), edge(), dp(14));
-        scroll.addView(strip);
-        fillTilcayoSkins(strip);
-        return scroll;
-    }
-
-    private void fillTilcayoSkins(LinearLayout strip) {
-        strip.removeAllViews();
-        String worn = TilcayoRun.skin(this);
-        boolean supporter = Mine.holds(Tester.SUPPORTER);
-        for (int i = 0; i < TilcayoRun.SKINS.length; i++) {
-            final String id = TilcayoRun.SKINS[i];
-            boolean locked = TilcayoRun.GOLD.equals(id) && !supporter;
-            LinearLayout tile = new LinearLayout(this);
-            tile.setOrientation(LinearLayout.VERTICAL);
-            tile.setGravity(Gravity.CENTER_HORIZONTAL);
-            tile.setPadding(dp(10), dp(10), dp(10), dp(10));
-            GradientDrawable back = new GradientDrawable();
-            back.setCornerRadius(dp(20));
-            back.setColor(Expressive.mix(skin.card, Accent.colour(), id.equals(worn) ? 0.22f : 0.06f));
-            if (id.equals(worn)) back.setStroke(dp(2), Accent.colour());
-            tile.setBackground(back);
-            android.widget.ImageView picture = new android.widget.ImageView(this);
-            picture.setImageBitmap(TilcayoRun.picture(this, id));
-            picture.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-            if (locked) picture.setAlpha(0.35f);
-            tile.addView(picture, new LinearLayout.LayoutParams(dp(76), dp(80)));
-            TextView name = new TextView(this);
-            name.setText(Text.TILCAYO_SKIN_NAMES[i] + (locked ? " 🔒" : ""));
-            name.setTextColor(skin.text);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            name.setGravity(Gravity.CENTER);
-            tile.addView(name);
-            TextView author = new TextView(this);
-            String who = TilcayoRun.AUTHORS[i];
-            author.setText(who.length() > 0 ? String.format(Text.TILCAYO_SKIN_AUTHOR, who) : " ");
-            author.setTextColor(skin.muted());
-            author.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            author.setGravity(Gravity.CENTER);
-            tile.addView(author);
-            tile.setOnClickListener(v -> {
-                if (locked) {
-                    Toast.makeText(this, Text.TILCAYO_SKIN_LOCKED, Toast.LENGTH_LONG).show();
-                    return;
-                }
-                TilcayoRun.setSkin(this, id);
-                fillTilcayoSkins(strip);
-            });
-            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(dp(112), LinearLayout.LayoutParams.WRAP_CONTENT);
-            place.setMarginEnd(dp(10));
-            strip.addView(tile, place);
-        }
-    }
-
     /** Told which of several was picked. */
     private interface Picked { void picked(int index); }
 
@@ -3435,6 +3120,132 @@ public class SettingsActivity extends Activity {
     }
 
     /** imbatok's profile with the avatar in the chosen shape, and the shapes to choose from under it. */
+    private void confirmPerformanceMode(final int targetMode) {
+        if (!PerformanceMode.shouldWarn(this, targetMode)) {
+            PerformanceMode.setMode(this, targetMode);
+            markChanged();
+            rebuild();
+            return;
+        }
+        String title = targetMode == PerformanceMode.MODE_ULTRA_QUALITY
+                ? Local.of("Включить «Ультра качество»?")
+                : Local.of("Включить «Ультра оптимизацию»?");
+        String body = targetMode == PerformanceMode.MODE_ULTRA_QUALITY
+                ? Local.of("Режим максимально нагружает графику и сеть (1080p/60fps/HDR и эффекты Liquid Glass), что может увеличить расход батареи, нагрев и снизить FPS на слабых устройствах.")
+                : Local.of("Ради максимальной скорости и плавности будут упрощены тяжёлые визуальные эффекты (блюр, шейдеры) и фоновая предзагрузка.");
+
+        Panel panel = Panel.with(this, skin, title);
+        panel.text(body);
+        final android.widget.CheckBox dontShow = new android.widget.CheckBox(this);
+        dontShow.setText(Local.of("Больше не показывать"));
+        dontShow.setTextColor(skin.text);
+        panel.view(dontShow);
+        panel.primary(Local.of("Применить"), () -> {
+            if (dontShow.isChecked()) PerformanceMode.setSkipWarn(this, targetMode, true);
+            PerformanceMode.setMode(this, targetMode);
+            markChanged();
+            rebuild();
+        });
+        panel.quiet(Local.of("Отмена"), this::rebuild);
+        panel.show();
+    }
+
+    private boolean railAdvancedOpen;
+
+    private void railStyleCards() {
+        final String sec = Local.of("Стиль кнопок ленты");
+        column.addView(section(sec));
+        LinearLayout card = card();
+        final View livePreview = RailStyle.preview(this, skin);
+        card.addView(livePreview);
+
+        // 3 presets
+        card.addView(labeled(Local.of("Пресеты"), segmented(
+                new String[]{Local.of("Минимал"), "Expressive", "Liquid Glass"}, -1, idx -> {
+                    RailStyle.applyPreset(idx);
+                    livePreview.invalidate();
+                    rebuild();
+                })));
+        card.addView(line());
+
+        // Container shape
+        String[] shapeNames = {
+                Local.of("Без подложки"), Local.of("Круг"), Local.of("Сквиркл"),
+                Local.of("Клевер"), Local.of("Вспышка"), Local.of("Солнце"),
+                Local.of("Пятиугольник"), Local.of("Пилюля")
+        };
+        int curShape = 0;
+        for (int i = 0; i < RailStyle.SHAPES.length; i++) if (RailStyle.SHAPES[i].equals(RailStyle.shape())) curShape = i;
+        card.addView(labeled(Local.of("Форма подложки кнопок"), chips(shapeNames, curShape, idx -> {
+            RailStyle.setShape(RailStyle.SHAPES[idx]);
+            livePreview.invalidate();
+        })));
+        card.addView(line());
+
+        // Background mode
+        card.addView(labeled(Local.of("Стиль подложки"), segmented(
+                new String[]{"Material You", "Liquid Glass", Local.of("Тональная")}, RailStyle.bgMode(), idx -> {
+                    RailStyle.setBgMode(idx);
+                    livePreview.invalidate();
+                })));
+        card.addView(line());
+
+        // Like icon style
+        String[] likeNames = {"TikTok", "YouTube", "Twitch", "Instagram", "X / Twitter", Local.of("Звезда")};
+        int curLike = 0;
+        for (int i = 0; i < RailStyle.LIKE_ICONS.length; i++) if (RailStyle.LIKE_ICONS[i].equals(RailStyle.likeIcon())) curLike = i;
+        card.addView(labeled(Local.of("Иконка лайка"), chips(likeNames, curLike, idx -> {
+            RailStyle.setLikeIcon(RailStyle.LIKE_ICONS[idx]);
+            livePreview.invalidate();
+        })));
+        card.addView(line());
+
+        // Music disc shape + spin
+        String[] discNames = {Local.of("Круг"), Local.of("Винил"), Local.of("Клевер"), Local.of("Сквиркл"), Local.of("Шестиугольник")};
+        int curDisc = 0;
+        for (int i = 0; i < RailStyle.DISC_SHAPES.length; i++) if (RailStyle.DISC_SHAPES[i].equals(RailStyle.discShape())) curDisc = i;
+        card.addView(labeled(Local.of("Рамка диска музыки"), chips(discNames, curDisc, idx -> {
+            RailStyle.setDiscShape(RailStyle.DISC_SHAPES[idx]);
+            livePreview.invalidate();
+        })));
+        card.addView(liveToggleRow("music_note", Local.of("Вращение пластинки"), RailStyle.discSpin(), on -> {
+            RailStyle.setDiscSpin(on);
+            livePreview.invalidate();
+        }));
+        card.addView(line());
+
+        // Follow '+' badge shape
+        String[] followNames = {Local.of("Круг"), Local.of("Сквиркл"), Local.of("Клевер"), Local.of("Вспышка")};
+        String[] followKeys = {"circle", "rounded", "clover", "burst"};
+        int curFollow = 0;
+        for (int i = 0; i < followKeys.length; i++) if (followKeys[i].equals(RailStyle.followShape())) curFollow = i;
+        card.addView(labeled(Local.of("Форма бейджа «+» подписки"), chips(followNames, curFollow, idx -> {
+            RailStyle.setFollowShape(followKeys[idx]);
+            livePreview.invalidate();
+        })));
+        card.addView(line());
+
+        // Collapsible advanced sliders
+        card.addView(actionRow("tune", Local.of("Расширенные настройки"),
+                railAdvancedOpen ? Local.of("Свернуть") : Local.of("Размер и прозрачность"), () -> {
+                    railAdvancedOpen = !railAdvancedOpen;
+                    rebuild();
+                }));
+        if (railAdvancedOpen) {
+            card.addView(slider("tune", Local.of("Размер подложки"), RailStyle.scalePct(), 120, 80, "%",
+                    v -> { RailStyle.setScalePct(v); livePreview.invalidate(); }, false, null));
+            card.addView(slider("opacity", Local.of("Прозрачность подложки"), RailStyle.alphaPct(), 100, 20, "%",
+                    v -> { RailStyle.setAlphaPct(v); livePreview.invalidate(); }, false, null));
+        }
+        card.addView(line());
+        card.addView(actionRow("restore", Local.of("Сбросить по умолчанию"), null, () -> {
+            RailStyle.resetDefaults();
+            livePreview.invalidate();
+            rebuild();
+        }));
+        column.addView(wrap(card));
+    }
+
     private View avatarShapes() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -3465,10 +3276,10 @@ public class SettingsActivity extends Activity {
             M3Type.line(name, 12, 0.4f);
             name.setGravity(Gravity.CENTER);
             name.setMaxLines(2);
+            name.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
             name.setTag("name");
             name.setPadding(0, dp(6), 0, 0);
-            // a width of its own: wrapped to the word, letter spacing cut the last letter off
-            chip.addView(name, new LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT));
+            chip.addView(name, new LinearLayout.LayoutParams(dp(94), ViewGroup.LayoutParams.WRAP_CONTENT));
             chips.add(chip);
             if (shape.equals(AvatarShape.chosen())) chosen = chip;
             chip.setOnClickListener(v -> {
@@ -4301,78 +4112,9 @@ public class SettingsActivity extends Activity {
 
 
 
-    /**
-     * The thanks as a piece of space (ThanksSpace): the names in chalk, each
-     * with something of its own on a tap and its link on a hold, and the ways
-     * to support drifting through the lower sky.
-     */
-    private View space() {
-        java.util.List<ThanksSpace.Person> people = new java.util.ArrayList<>();
-        people.add(new ThanksSpace.Person("@YOUR_TELEGRAM", Text.THANKS_OWNER, ThanksSpace.EGG_TILCAYO, this::ownerLinks));
-        people.add(new ThanksSpace.Person("Claude Opus 5.5", Text.THANKS_CLAUDE, ThanksSpace.EGG_CONSTELLATION, null));
-        people.add(new ThanksSpace.Person("someone's mf", Text.THANKS_TTCUZ, ThanksSpace.EGG_SCATTER, () -> open(TTCUZ)));
-        people.add(new ThanksSpace.Person("@saintcursed", Local.of("Автор LotusTok: призрак, папки, редактор интерфейса, анимация набора и другое"),
-                ThanksSpace.EGG_LOTUS, () -> open(LOTUSTOK)));
-        people.add(new ThanksSpace.Person("TT Extras", Local.of("Плагин для ImbaTok: из него призрак и длинные комментарии"),
-                ThanksSpace.EGG_GHOST, null));
-        people.add(new ThanksSpace.Person("санек :3 (санечек)", Local.of("Часть дизайна ImbaTok"), ThanksSpace.EGG_HEART, () -> open(SANEK)));
-        java.util.List<ThanksSpace.Planet> planets = new java.util.ArrayList<>();
-        planets.add(new ThanksSpace.Planet(Text.YOOMONEY, 0xFF8B5CF6, () -> open(YOOMONEY)));
-        planets.add(new ThanksSpace.Planet(Text.BOOSTY, 0xFFF97316, () -> open(BOOSTY)));
-        planets.add(new ThanksSpace.Planet(Text.FUNPAY, 0xFF38BDF8, () -> open(FUNPAY)));
-        planets.add(new ThanksSpace.Planet(Text.STARS, 0xFFFACC15, () -> open(STARS)));
-        return new ThanksSpace(this, people, planets,
-                Local.of("нажми на имя · зажми, чтобы открыть ссылку"), Text.DONATE);
-    }
+    
 
-    /** The thanks over the whole screen, edge to edge, closed with back or the cross. */
-    private void showThanks() {
-        final android.app.Dialog sky = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
-        final ThanksSpace space = (ThanksSpace) space();
-        frame.addView(space, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        TextView close = new TextView(this);
-        close.setText("\u2715");
-        close.setTextColor(0xDDFFFFFF);
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        close.setGravity(Gravity.CENTER);
-        close.setContentDescription(Text.CLOSE);
-        close.setOnClickListener(v -> sky.dismiss());
-        android.widget.FrameLayout.LayoutParams corner = new android.widget.FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP | Gravity.END);
-        frame.addView(close, corner);
-        frame.setOnApplyWindowInsetsListener((v, insets) -> {
-            int top = insets.getSystemWindowInsetTop();
-            corner.topMargin = top;
-            close.setLayoutParams(corner);
-            space.setTopInset(top + dp(40));
-            return insets;
-        });
-        sky.setContentView(frame);
-        android.view.Window window = sky.getWindow();
-        if (window != null) {
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF070A16));
-            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-            window.setStatusBarColor(0);
-            window.setNavigationBarColor(0);
-        }
-        sky.show();
-    }
-
-    /** Where @YOUR_TELEGRAM is: the two places, so it asks which. */
-    private void ownerLinks() {
-        try {
-            new ModDialog.Builder(this, skin)
-                    .setTitle("@YOUR_TELEGRAM")
-                    .setItems(new CharSequence[]{"Telegram", "TikTok"}, (dialog, which) ->
-                            open(which == 0 ? OWNER_TELEGRAM : OWNER_TIKTOK))
-                    .setNegativeButton(Text.CANCEL, null)
-                    .show();
-        } catch (Throwable error) {
-            open(OWNER_TELEGRAM);
-        }
-    }
+    
 
 
 
@@ -5058,7 +4800,7 @@ public class SettingsActivity extends Activity {
             view.setSingleLine(true);
             view.setEllipsize(android.text.TextUtils.TruncateAt.END);
             view.setPadding(dp(4), 0, dp(8), 0);
-            view.setOnClickListener(v -> { Cats.tapped(view); developerTap(); });
+            view.setOnClickListener(v -> { developerTap(); });
             if (settingsGroup == 0) {
                 // the app's own icon in colour before its name, as on the launcher
                 ImageView mark = new ImageView(this);
@@ -5083,7 +4825,7 @@ public class SettingsActivity extends Activity {
         }
         // five taps in a row and a cat turns up; one by accident does nothing
         view.setOnClickListener(v -> {
-            Cats.tapped(view);
+            
             developerTap();
         });
         return view;
@@ -5171,6 +4913,21 @@ public class SettingsActivity extends Activity {
         else M3Type.line(input, 16, 0.5f);
         input.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        final Runnable[] pendingLive = new Runnable[1];
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (pendingLive[0] != null) input.removeCallbacks(pendingLive[0]);
+                final String q = s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
+                if (q.equals(searchQuery)) return;
+                pendingLive[0] = () -> {
+                    searchQuery = q;
+                    rebuild();
+                };
+                input.postDelayed(pendingLive[0], 180L);
+            }
+        });
         input.setOnEditorActionListener((view, action, event) -> {
             if (action == EditorInfo.IME_ACTION_SEARCH) {
                 runSearch(input.getText().toString());
@@ -5466,8 +5223,7 @@ public class SettingsActivity extends Activity {
             case 4: return Local.of("Инструменты");
             case 5: return Local.of("О проекте");
             case 6: return Local.of("Плагины");
-            case 7: return Local.of("Чаты, серии, уведомления");
-            case 8: return Text.FUN;
+            case 7: return Local.of("Чаты и уведомления");
             default: return "ImbaTok";
         }
     }
@@ -5495,7 +5251,7 @@ public class SettingsActivity extends Activity {
                 Local.of("Серии и уведомления"), Text.FUN_NOTE};
         // Shelf order on screen: what people touch daily first, the project itself last.
         // Lite has the shelves that have something on them for it
-        int[] shelf = Version.LITE ? new int[] {1, 3, 2, 4, 8, 5} : new int[] {1, 2, 3, 7, 4, 6, 8, 5};
+        int[] shelf = Version.LITE ? new int[] {1, 3, 2, 4, 5} : new int[] {1, 2, 3, 7, 4, 6, 5};
         for (int n = 0; n < shelf.length; n++) {
             final int i = shelf[n];
             final int chosen = i;
@@ -5547,7 +5303,7 @@ public class SettingsActivity extends Activity {
             entry.setMinimumHeight(dp(72)); Motion.touch(entry);
             entry.setOnClickListener(v -> {
                 // the thanks are a whole screen of space, not a page of rows
-                if ("thanks".equals(one.id)) { showThanks(); return; }
+                
                 if (navigating) return; navigating = true;
                 Motion.navigate(column, 1f, () -> { settingsPage = one.id; page.scrollTo(0, 0); navigate(); navigating = false; });
             });
@@ -5654,7 +5410,7 @@ public class SettingsActivity extends Activity {
         return section.equals(Text.REGION) || section.equals(Text.COUNTRY)
                 || section.equals(Text.ACCENT) || section.equals(Text.THEME)
                 || section.equals(Text.DOWNLOADS) || section.equals(Text.BADGES) || section.equals(Text.ACCOUNT)
-                || section.equals(Text.FUN_SCREAMERS) || section.equals(Text.FUN_CAT) || section.equals(Text.FUN_LAG)
+                  
                 || section.equals(Text.DIAGNOSTICS) || section.equals(Text.DIARY)
                 || section.equals(Text.THANKS) || section.equals(Text.LINKS) || section.equals(Text.CHANNEL);
     }
@@ -5683,7 +5439,6 @@ public class SettingsActivity extends Activity {
             GHOST = Local.of("Режим призрака"),
             GHOST_NOTE = Local.of("Без «в сети», «прочитано» и «печатает»");
     private static final String LOTUSTOK = "https://github.com/pikmis/lotustok";
-    private static final String SANEK = "https://t.me/YOUR_TELEGRAM";
     private static final String SPONSOR = Local.of("Реклама в видео"),
             SPONSOR_NOTE = Local.of("Пропуск рекламы, которую читают авторы");
 
@@ -6058,6 +5813,7 @@ public class SettingsActivity extends Activity {
         if (Design.frosted()) view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         else M3Type.line(view, 16, 0.5f);
         view.setIncludeFontPadding(false);view.setPadding(0,0,dp(12),0);
+        if (android.os.Build.VERSION.SDK_INT >= 23) view.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
         return view;
     }
 
@@ -6072,6 +5828,7 @@ public class SettingsActivity extends Activity {
             view.setPadding(0, dp(2), 0, 0);
         }
         view.setIncludeFontPadding(false);
+        if (android.os.Build.VERSION.SDK_INT >= 23) view.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
         return view;
     }
 
@@ -6136,6 +5893,23 @@ public class SettingsActivity extends Activity {
         restartSymbol=symbol;restartWhy=why;restartAction=button;restartBackground=pill;
         Fonts.applyTree(content);Motion.press(button);
         bar.addView(content);
+
+        LinearLayout dismissRow = new LinearLayout(this);
+        dismissRow.setOrientation(LinearLayout.HORIZONTAL);
+        dismissRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        dismissRow.setPadding(dp(20), 0, dp(16), dp(8));
+        TextView never = new TextView(this);
+        never.setText(Local.of("Больше не показывать"));
+        never.setTextColor(skin.muted());
+        never.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        never.setPadding(dp(8), dp(4), dp(8), dp(4));
+        never.setOnClickListener(v -> {
+            AccountAppearance.prefs(this).edit().putBoolean(KEY_RESTART_HIDDEN, true).apply();
+            showRestartBar();
+        });
+        dismissRow.addView(never);
+        Fonts.applyTree(dismissRow);
+        bar.addView(dismissRow);
         return bar;
     }
 

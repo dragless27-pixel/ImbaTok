@@ -25,7 +25,10 @@ public final class DownloadQuality {
   try{java.net.URI parsed=new java.net.URI(address);return parsed.getHost()!=null&&parsed.getUserInfo()==null?address:null;}catch(Throwable ignored){return null;}
  }
  static Object video(Object video,Object fallback){
-  return video(video,fallback,mode());
+  int m=mode();
+  if(PerformanceMode.isUltraQuality())m=1;
+  else if(PerformanceMode.isUltraOpt()&&m==0)m=2;
+  return video(video,fallback,m);
  }
  static Object video(Object video,Object fallback,int mode){
   if(mode!=1 && mode!=2)return fallback;
