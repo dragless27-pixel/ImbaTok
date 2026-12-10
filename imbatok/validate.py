@@ -256,14 +256,19 @@ def validate_apk(apk_path: str, require_signature_block: bool = True) -> List[st
                 raise RuntimeError("<activity-alias> %s is not android:exported=true" % aname)
             for attr_name in ("icon", "roundIcon"):
                 icon_attr = manifest.attr(alias, attr_name)
-                if icon_attr is None or icon_attr.kind != TYPE_REFERENCE:
-                    raise RuntimeError("<activity-alias> %s is missing android:%s reference" % (aname, attr_name))
-                pkg = (icon_attr.data >> 24) & 0xFF
-                if pkg in pkg_entries and icon_attr.data not in pkg_entries[pkg]:
-                    raise RuntimeError(
-                        "<activity-alias> %s android:%s points to missing icon resource 0x%08X"
-                        % (aname, attr_name, icon_attr.data)
-                    )
+                if icon_attr is None:
+                    if aname.startswith("com.imbatok.mod.Icon"):
+                        raise RuntimeError("<activity-alias> %s is missing android:%s reference" % (aname, attr_name))
+                    continue
+                if icon_attr.kind == TYPE_REFERENCE:
+                    pkg = (icon_attr.data >> 24) & 0xFF
+                    if pkg in pkg_entries and icon_attr.data not in pkg_entries[pkg]:
+                        raise RuntimeError(
+                            "<activity-alias> %s android:%s points to missing icon resource 0x%08X"
+                            % (aname, attr_name, icon_attr.data)
+                        )
+                elif aname.startswith("com.imbatok.mod.Icon"):
+                    raise RuntimeError("<activity-alias> %s android:%s is not a resource reference" % (aname, attr_name))
         report.append("manifest ok (%d activities, %d activity-aliases)" % (len(activities), alias_count))
         return report
     finally:

@@ -165,6 +165,11 @@ class ApkValidationTests(unittest.TestCase):
         manifest.set_app_icons(doc, classic_id)
         manifest.add_icon_alias(doc, "com.imbatok.mod.Icon0", target, classic_id, "ImbaTok", False)
         manifest.add_icon_alias(doc, "com.imbatok.mod.Icon1", target, amoled_id, "ImbaTok", False)
+        native_alias = doc.make_element("activity-alias")
+        doc.set_attr_string(native_alias, "name", "com.ss.android.ugc.aweme.splash.ApplinkHookActivity")
+        doc.set_attr_string(native_alias, "targetActivity", target)
+        doc.set_attr_bool(native_alias, "exported", True)
+        doc.insert_into(manifest.application(doc), [native_alias, doc.close_element(native_alias)])
 
         buf = _io.BytesIO()
         Image.new("RGBA", (192, 192), (10, 20, 30, 255)).save(buf, "PNG")
