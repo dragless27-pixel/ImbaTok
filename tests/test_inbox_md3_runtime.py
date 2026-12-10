@@ -204,16 +204,16 @@ class InboxMd3RuntimeTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required')
     def test_native_rows_lifecycle_counters_actions_and_themes(self):
         sources = dict(STUBS)
-        sources['com/imbatok/mod/InboxMd3.java'] = (ROOT / 'inject/java/com/imbatok/mod/InboxMd3.java').read_text()
+        sources['com/imbatok/mod/InboxMd3.java'] = (ROOT / 'inject/java/com/imbatok/mod/InboxMd3.java').read_text(encoding='utf-8')
         sources['com/imbatok/mod/InboxCheck.java'] = HARNESS
         with tempfile.TemporaryDirectory() as directory:
             paths = []
             for name, content in sources.items():
                 path = pathlib.Path(directory) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content)
+                path.write_text(content, encoding='utf-8')
                 paths.append(str(path))
-            result = subprocess.run(['javac', '-d', directory, *paths], capture_output=True, text=True)
+            result = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', directory, *paths], capture_output=True, text=True, encoding='utf-8', errors='replace')
             self.assertEqual(0, result.returncode, result.stderr)
             result = subprocess.run(['java', '-cp', directory, 'com.imbatok.mod.InboxCheck'], capture_output=True, text=True)
             self.assertEqual(0, result.returncode, result.stderr)

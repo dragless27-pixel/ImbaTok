@@ -31,7 +31,8 @@ final class InboxMd3 {
 
     private static final int SESSION = 0x7e0c0630, SAVED = 0x7e0c0631, HEADER = 0x7e0c0632,
             NATIVE_INK = 0x7e0c0633, PAINTED_INK = 0x7e0c0634,
-            NATIVE_BG = 0x7e0c0635, PAINTED_BG = 0x7e0c0636, STORY_RING = 0x7e0c0637;
+            NATIVE_BG = 0x7e0c0635, PAINTED_BG = 0x7e0c0636, STORY_RING = 0x7e0c0637,
+            SUGG_COLLAPSED = 0x7e0c0638, SUGG_HEIGHT = 0x7e0c0639;
     private static final Map<ViewGroup, WeakReference<Session>> sessions = new WeakHashMap<>();
     private static final String[] LABELS = {"Подписчики", "Активность", "Система", "Монетизация"};
     private static final String[] GLYPHS = {"people", "bolt", "inbox", "link"};
@@ -183,6 +184,8 @@ final class InboxMd3 {
             onPrimary = Md3.ink(primary);
             ViewGroup filter = null;
             boolean[] seen = new boolean[4];
+            boolean hideSugg = hideSuggestions();
+            boolean inSuggestionsSection = false;
             // Read the current bound native rows before changing any dimensions.
             for (int i = 0; i < list.getChildCount(); i++) {
                 View block = list.getChildAt(i);
@@ -192,7 +195,14 @@ final class InboxMd3 {
                     seen[kind] = true;
                     targets[kind] = new Target(list, row, block, kind);
                 }
-                if (named(block, "user_name") != null) chat(block);
+                if (named(block, "user_name") != null) { inSuggestionsSection = false; chat(block); }
+                else if (row == null) {
+                    String rowText = words(block).toLowerCase(Locale.ROOT);
+                    if (isSuggestionRowText(rowText)) inSuggestionsSection = true;
+                    else if (kind >= 0) inSuggestionsSection = false;
+                    boolean hideBlock = hideSugg && (inSuggestionsSection || isSuggestionBlock(block, rowText));
+                    collapseSuggestionBlock(block, hideBlock);
+                }
                 HorizontalScrollView strip = scroller(block, 0);
                 if (strip != null && block.isShown() && named(block, "user_name") == null && block instanceof ViewGroup) filter = (ViewGroup) block;
                 if (named(block, "wq0") != null && strip == null) stories(block);
@@ -637,6 +647,34 @@ final class InboxMd3 {
         }catch(Throwable ignored){return "";}
     }
     private static String words(View view){if(view instanceof TextView){CharSequence text=((TextView)view).getText();return text==null?"":text.toString().trim();}if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){String text=words(group.getChildAt(i));if(!text.isEmpty())return text;}}return "";}
+    private static boolean isSuggestionRowText(String t){
+        return t.contains("вам может понравиться") || t.contains("suggested accounts")
+                || t.contains("рекомендации аккаунтов") || t.contains("вам можуть сподобатися");
+    }
+    private static boolean isSuggestionBlock(View block, String rowText){
+        if(isSuggestionRowText(rowText))return true;
+        String n=viewName(block);
+        if(n.contains("recommend_user") || n.contains("suggested_account") || n.contains("find_friends"))return true;
+        return Boolean.TRUE.equals(block.getTag(SUGG_COLLAPSED));
+    }
+    private static void collapseSuggestionBlock(View block, boolean hide){
+        if(block==null)return;
+        boolean hiddenNow=Boolean.TRUE.equals(block.getTag(SUGG_COLLAPSED));
+        if(hide && !hiddenNow){
+            ViewGroup.LayoutParams lp=block.getLayoutParams();
+            block.setTag(SUGG_HEIGHT, lp==null ? null : Integer.valueOf(lp.height));
+            block.setTag(SUGG_COLLAPSED, Boolean.TRUE);
+            block.setVisibility(View.GONE);
+            if(lp!=null){lp.height=0;block.setLayoutParams(lp);}
+        } else if(!hide && hiddenNow){
+            block.setTag(SUGG_COLLAPSED, null);
+            block.setVisibility(View.VISIBLE);
+            Object h=block.getTag(SUGG_HEIGHT);
+            ViewGroup.LayoutParams lp=block.getLayoutParams();
+            if(lp!=null && h instanceof Integer){lp.height=(Integer)h;block.setLayoutParams(lp);}
+            block.setTag(SUGG_HEIGHT, null);
+        }
+    }
     private static HorizontalScrollView scroller(View view,int depth){if(view instanceof HorizontalScrollView)return(HorizontalScrollView)view;if(depth<5&&view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){HorizontalScrollView found=scroller(group.getChildAt(i),depth+1);if(found!=null)return found;}}return null;}
     private static TextView label(Context context,String words,float sp){TextView text=new TextView(context);text.setText(words);text.setTextSize(TypedValue.COMPLEX_UNIT_SP,sp);Fonts.apply(text);return text;}
     private static GradientDrawable shape(int colour,float radius){GradientDrawable shape=new GradientDrawable();shape.setColor(colour);shape.setCornerRadius(radius);return shape;}
@@ -712,5 +750,47 @@ final class InboxMd3 {
             } else if(!first)text.setTag(PAINTED_BG,null);
             if(text.getCurrentTextColor()!=colour)text.setTextColor(colour);text.setTag(PAINTED_INK,colour);first=false;
         }
+    }
+
+    private static volatile boolean feedProbed;
+    private static java.lang.reflect.Method feedHidesMethod;
+    private static volatile boolean namesProbed;
+    private static java.lang.reflect.Method namesOfMethod;
+
+    private static boolean hideSuggestions(){
+        if(!feedProbed){
+            feedProbed=true;
+            try{
+                Class<?> feed=Class.forName("com.imbatok.mod.Feed");
+                feedHidesMethod=feed.getDeclaredMethod("hides",String.class);
+                feedHidesMethod.setAccessible(true);
+            }catch(Throwable ignored){}
+        }
+        if(feedHidesMethod!=null){
+            try{
+                Object v=feedHidesMethod.invoke(null,"feed_hide_suggestions");
+                return v instanceof Boolean&&(Boolean)v;
+            }catch(Throwable ignored){}
+        }
+        return false;
+    }
+
+    private static String viewName(View view){
+        if(view==null)return "";
+        if(!namesProbed){
+            namesProbed=true;
+            try{
+                Class<?> names=Class.forName("com.imbatok.mod.Names");
+                namesOfMethod=names.getDeclaredMethod("of",View.class);
+                namesOfMethod.setAccessible(true);
+            }catch(Throwable ignored){}
+        }
+        if(namesOfMethod!=null){
+            try{
+                Object n=namesOfMethod.invoke(null,view);
+                if(n instanceof String)return (String)n;
+            }catch(Throwable ignored){}
+        }
+        return "";
     }
 }

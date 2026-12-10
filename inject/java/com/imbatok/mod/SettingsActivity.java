@@ -132,12 +132,10 @@ public class SettingsActivity extends Activity {
             new Shelf(1, "rail_style", "tune", Local.of("Стиль кнопок ленты"), Local.of("Формы Material 3, подложка и иконка лайка"), Local.of("Стиль кнопок ленты")),
             new Shelf(1, "typing", "edit", TYPING, TYPING_NOTE, TYPING),
             new Shelf(1, "motionblur", "animation", MOTION_BLUR, MOTION_BLUR_NOTE, MOTION_BLUR),
-            new Shelf(2, "badges", "verified", Text.BADGES, Text.PAGE_BADGES_NOTE, Text.BADGES),
-            new Shelf(2, "frames", "account_circle", FRAMES, FRAMES_NOTE, FRAMES),
-            new Shelf(2, "gradient", "palette", Text.GRADIENT, Text.PAGE_GRADIENT_NOTE, Text.GRADIENT),
             new Shelf(2, "look", "account_circle", Text.PROFILE_VIEW, Text.PAGE_LOOK_NOTE, Text.PROFILE_VIEW),
             new Shelf(2, "account", "fingerprint", Text.ACCOUNT, Text.PAGE_ACCOUNT_NOTE, Text.ACCOUNT),
             new Shelf(2, "reposts", "repeat", REPOSTS, REPOSTS_NOTE, REPOSTS),
+            new Shelf(3, "perf_filters", "speed", PERF_AND_FILTERS, Local.of("Режимы производительности и фильтры ленты"), PERF_AND_FILTERS),
             new Shelf(3, "feed", "view_compact", Text.FEED, Text.PAGE_FEED_NOTE, Text.FEED, Text.SIMPLE_FEED, Text.DATE_FILTER),
             new Shelf(3, "video", "play_circle", Text.VIDEO, Text.PAGE_VIDEO_NOTE, Text.VIDEO, Text.FPS),
             new Shelf(3, "sponsor", "fast_forward", SPONSOR, SPONSOR_NOTE, SPONSOR),
@@ -149,7 +147,7 @@ public class SettingsActivity extends Activity {
             new Shelf(4, "backup", "restore", Text.BACKUP, Text.PAGE_BACKUP_NOTE, Text.BACKUP),
             new Shelf(4, "diagnostics", "bug_report", Text.DIAGNOSTICS, Text.PAGE_DIAGNOSTICS_NOTE, Text.DIAGNOSTICS),
             new Shelf(4, "diary", "article", Text.DIARY, Text.PAGE_DIARY_NOTE, Text.DIARY),
-            new Shelf(5, "update", "update", Text.UPDATE, Text.PAGE_UPDATE_NOTE, Text.CHANNEL, Text.UPDATE),
+            new Shelf(5, "update", "update", Text.UPDATE, Text.PAGE_UPDATE_NOTE, Text.UPDATE),
             new Shelf(5, "links", "link", Text.LINKS, Text.PAGE_LINKS_NOTE, Text.LINKS),
             new Shelf(6, "plugins", "extension", Text.PLUGINS, "", Text.PLUGINS),
             new Shelf(7, "ghost", "visibility_off", GHOST, GHOST_NOTE, GHOST),
@@ -203,27 +201,16 @@ public class SettingsActivity extends Activity {
         skin = Skin.forSettings(this);
         Unsaved.look(this);
         dressTheWindow();
-        // the list may still be the one cached before this screen existed, so
-        // redraw when the server answers rather than waiting for a tap
-        Badges.tell(badgeUpdates);
-        // a test build is only for the people who paid for it, and whether
-        // this account is one of them is a thing the server knows -- so the
-        // refusal waits for its answer rather than firing on a cold start,
-        // when the list of badges is simply not here yet
-        Mine.ask(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            rebuild();
-            if (Tester.on() && !Tester.allowed()) Tester.refuse(this);
-        });
         if (Tester.on() && Tester.asked() && !Tester.allowed()) Tester.refuse(this);
 
         ScrollView scroll = page = new ScrollView(this);
         scroll.setBackgroundColor(Color.TRANSPARENT);
         scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
 
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(0, statusBar(), 0, dp(32));
+        column.setPadding(0, statusBar(), 0, dp(32) + navigationBar());
         scroll.addView(column, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -235,7 +222,6 @@ public class SettingsActivity extends Activity {
         setContentView(root);
         Design.page(this, root, skin.page);
         rebuild();
-        maybeAskForSupport();
         if(getIntent().getBooleanExtra("imbatok_tutorial",false))root.postDelayed(()->Tutorial.show(this),350L);
         openPluginFile(getIntent());
         openStyleFile(getIntent());
@@ -598,10 +584,10 @@ public class SettingsActivity extends Activity {
     }
 
     void tutorialStep(int step) {
-        settingsGroup=step==1 ? 1 : step==2 ? 3 : step==3 ? 2 : 0;
-        if(step==1)accentOpen=true;
+        settingsGroup = step == 1 ? 1 : step == 2 ? 3 : step == 3 ? 1 : 0;
+        settingsPage = step == 1 ? "theme" : step == 3 ? "rail_style" : null;
         searchQuery="";rebuild();
-        String section=step==1 ? Text.ACCENT : step==2 ? BURN : step==3 ? Text.GRADIENT : null;
+        String section=step==1 ? Text.THEME : step==2 ? BURN : step==3 ? Local.of("Стиль кнопок ленты") : null;
         View target=section==null ? null : sectionTargets.get(section);
         if(target!=null)page.post(()->page.smoothScrollTo(0,Math.max(0,target.getTop()-dp(20))));
     }
@@ -610,7 +596,16 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if(Streaks.isEnabled()){StreakAlarm.schedule(this,false);Streaks.round(this);}
-        if(root!=null && column!=null)rebuild();
+        Skin latestSkin = Skin.forSettings(this);
+        if (root != null && column != null) {
+            boolean skinChanged = skin == null || skin.page != latestSkin.page || skin.card != latestSkin.card;
+            if (skinChanged || (settingsGroup != 0 && built == null)) {
+                skin = latestSkin;
+                rebuild();
+            } else {
+                showRestartBar();
+            }
+        }
     }
 
     @Override protected void onPause(){
@@ -715,8 +710,6 @@ public class SettingsActivity extends Activity {
             return;
         }
         if (settingsGroup != 0 && open == null) {
-            // a shelf's page: the long pages are rows that open them, the pages of one or two
-            // switches are right here, so nothing short is a tap away behind a page of its own
             java.util.Set<String> small = smallSections(contentStart);
             java.util.List<Shelf> long_ = new java.util.ArrayList<>();
             java.util.Set<String> inline = new java.util.HashSet<>();
@@ -727,8 +720,21 @@ public class SettingsActivity extends Activity {
                 else long_.add(one);
             }
             int from = contentStart;
-            if (!long_.isEmpty()) { column.addView(shelfList(long_), contentStart); from++; }
             filterSections(from, inline);
+            if (!long_.isEmpty()) {
+                // On Group 3 ("Лента и видео"), keep PERF_AND_FILTERS inline card ABOVE shelfList so Ultra Quality/Opt and Filters sit at the very top!
+                if (settingsGroup == 3) {
+                    int insertAt = contentStart;
+                    while (insertAt < column.getChildCount()) {
+                        View v = column.getChildAt(insertAt);
+                        if (v.getVisibility() == View.GONE) break;
+                        insertAt++;
+                    }
+                    column.addView(shelfList(long_), insertAt);
+                } else {
+                    column.addView(shelfList(long_), contentStart);
+                }
+            }
         } else filterGroup(contentStart);
         if (settingsGroup == 5) column.addView(versions());
 
@@ -837,35 +843,6 @@ public class SettingsActivity extends Activity {
         fonts.addView(fontCarousels());
         column.addView(wrap(fonts));
 
-        column.addView(section(FRAMES));
-        column.addView(wrap(framesCard()));
-
-        column.addView(section(Text.GRADIENT));
-        column.addView(wrap(gradientCard()));
-
-        column.addView(section(Text.BADGES));
-        column.addView(badgeTabs());
-        if (badgesTab == 1) {
-            badgesToGet();
-        } else {
-            LinearLayout badges = card();
-            final SettingsPictures.Badged badged = new SettingsPictures.Badged(this, skin, Badges.isEnabled());
-            badges.addView(badged);
-            badges.addView(toggleRow("favorite_border", Text.BADGES_ON, Badges.isEnabled(), on -> {
-                Badges.setEnabled(on);
-                badged.set(on);
-            }));
-            badges.addView(line());
-            badges.addView(mineHead());
-            if (mineOpen) badges.addView(appear(mineRows()));
-            if (AdminPanel.owner()) {
-                // the owner's alone: which phones may use the admin inside TikTok
-                badges.addView(line());
-                badges.addView(actionRow("fingerprint", Text.ADMIN_DEVICES, null, () -> AdminPanel.devices(this)));
-            }
-            column.addView(wrap(badges));
-        }
-
         column.addView(section(Text.ACCOUNT));
         LinearLayout account = card();
         account.addView(idRow(Text.ACCOUNT_ID, Account.id()));
@@ -893,6 +870,33 @@ public class SettingsActivity extends Activity {
         LinearLayout countries = card();
         countries.addView(countryHead());
         column.addView(wrap(countries));
+
+        column.addView(section(PERF_AND_FILTERS));
+        LinearLayout perfCard = card();
+        perfCard.addView(liveToggleRow("hd", Local.of("Ультра качество"), PerformanceMode.isUltraQuality(), on -> {
+            if (!on) { PerformanceMode.setMode(this, PerformanceMode.MODE_NORMAL); rebuildAfterSwitchAnimation(); return; }
+            confirmPerformanceMode(PerformanceMode.MODE_ULTRA_QUALITY);
+        }));
+        perfCard.addView(quiet(Local.of("Максимум разрешения и битрейта видео, качества обложек и эффектов Liquid Glass.")));
+        perfCard.addView(line());
+        perfCard.addView(liveToggleRow("speed", Local.of("Ультра оптимизация"), PerformanceMode.isUltraOpt(), on -> {
+            if (!on) { PerformanceMode.setMode(this, PerformanceMode.MODE_NORMAL); rebuildAfterSwitchAnimation(); return; }
+            confirmPerformanceMode(PerformanceMode.MODE_ULTRA_OPT);
+        }));
+        perfCard.addView(quiet(Local.of("Максимальный FPS и плавность: отключение тяжёлых блюров и фоновой предзагрузки.")));
+        column.addView(wrap(perfCard));
+
+        LinearLayout filtersTopCard = card();
+        filtersTopCard.addView(liveToggleRow("group", Text.HIDE_SUGGESTIONS, Feed.hides(Feed.KEY_SUGGESTIONS), on -> {
+            Feed.setHides(Feed.KEY_SUGGESTIONS, on);
+        }));
+        filtersTopCard.addView(quiet(Local.of("Убирает карточки рекомендаций аккаунтов и карусели в ленте, поиске и входящих.")));
+        filtersTopCard.addView(line());
+        filtersTopCard.addView(liveToggleRow("visibility_off", Text.HIDE_LIVE, Feed.hides(Feed.KEY_LIVE), on -> {
+            Feed.setHides(Feed.KEY_LIVE, on);
+        }));
+        filtersTopCard.addView(quiet(Local.of("Убирает блоки и карусели стримов LIVE в рекомендациях и поиске.")));
+        column.addView(wrap(filtersTopCard));
 
         column.addView(section(Text.FEED));
         LinearLayout feed = card();
@@ -985,18 +989,6 @@ public class SettingsActivity extends Activity {
             Flags.set(Flags.KEY_SPEED_LOCK, on);
             speedArt.set(PlayerTools.speed(), on);
         }));
-        video.addView(line());
-        video.addView(liveToggleRow("speed", Local.of("Ультра оптимизация"), PerformanceMode.isUltraOpt(), on -> {
-            if (!on) { PerformanceMode.setMode(this, PerformanceMode.MODE_NORMAL); rebuildAfterSwitchAnimation(); return; }
-            confirmPerformanceMode(PerformanceMode.MODE_ULTRA_OPT);
-        }));
-        video.addView(quiet(Local.of("Максимальный FPS и плавность, упрощение тяжёлых блюров и предзагрузки.")));
-        video.addView(line());
-        video.addView(liveToggleRow("hd", Local.of("Ультра качество"), PerformanceMode.isUltraQuality(), on -> {
-            if (!on) { PerformanceMode.setMode(this, PerformanceMode.MODE_NORMAL); rebuildAfterSwitchAnimation(); return; }
-            confirmPerformanceMode(PerformanceMode.MODE_ULTRA_QUALITY);
-        }));
-        video.addView(quiet(Local.of("Максимум разрешения/битрейта (1080p/60fps/HDR) и эффектов Liquid Glass.")));
 
         column.addView(wrap(video));
 
@@ -1097,17 +1089,6 @@ public class SettingsActivity extends Activity {
         LinearLayout plugins = card();
         plugins.addView(actionRow("add", Local.of("Добавить плагин"), null, this::showPluginAdd));
         plugins.addView(line());
-        if (DevLink.linked(this)) {
-            plugins.addView(actionRow("extension", Local.of("ImbaCode подключён"), Local.of("Его агент пишет и ставит плагины. Нажми, чтобы отключить"), () -> {
-                DevLink.unlink(this);
-                rebuild();
-            }));
-        } else {
-            plugins.addView(actionRow("extension", Local.of("Писать плагины через ИИ"), Local.of("Установи ImbaCode и подключи ImbaTok в его настройках. Агент сам напишет плагин и проверит его прямо на телефоне"), () -> {
-                android.content.Intent code = getPackageManager().getLaunchIntentForPackage(DevLink.IMBACODE);
-                if (code != null) startActivity(code); else Screen.say(Local.of("ImbaCode не установлен, он есть в ImbaTok Store"));
-            }));
-        }
         List<Plugins.Info> installed = Plugins.list();
         List<ScriptPlugins.Program> commands=ScriptPlugins.list(this);
         if(installed.isEmpty()&&commands.isEmpty())plugins.addView(quiet(Local.of("Пока нет установленных плагинов")));
@@ -1166,21 +1147,11 @@ public class SettingsActivity extends Activity {
         notifications.addView(actionRow("settings",Text.NOTIFY_SETTINGS,null,()->ModNotifications.settings(this)));
         column.addView(wrap(notifications));
 
-        column.addView(section(Text.CHANNEL));
-        column.addView(channelBanner());
-
         column.addView(section(Text.UPDATE));
         LinearLayout updates = card();
         updates.addView(actionRow("download", Text.UPDATE_CHECK,
-                Updater.newer() ? Text.UPDATE_THERE_IS + " " + Updater.latest() : null,
+                Updater.newer() ? Text.UPDATE_THERE_IS + " " + Updater.latest() : Local.of("Проверить релизы GitHub"),
                 () -> Updater.check(this, true)));
-        updates.addView(line());
-        if (Updater.storeInstalled(this)) {
-            updates.addView(actionRow("extension", Text.UPDATE_OPEN_STORE, Text.UPDATE_IN_STORE, () -> Updater.openStore(this)));
-            updates.addView(line());
-        }
-        updates.addView(actionRow("download", Text.UPDATE_DOWNLOAD_STORE,
-                Updater.storeInstalled(this) ? null : Text.UPDATE_IN_STORE, () -> Updater.downloadStore(this)));
         updates.addView(line());
         updates.addView(toggleRow("info", Text.UPDATE_REMIND, Updater.remind(this),
                 on -> Updater.setRemind(this, on)));
@@ -1408,7 +1379,17 @@ public class SettingsActivity extends Activity {
     private static final String KEY_RESTART_HIDDEN = "restart_banner_hidden";
 
     private boolean isRestartBannerHidden() {
-        return AccountAppearance.prefs(this).getBoolean(KEY_RESTART_HIDDEN, false);
+        return getSharedPreferences(ImbaTok.PREFS, MODE_PRIVATE).getBoolean(KEY_RESTART_HIDDEN, false);
+    }
+
+    private void applyColumnBottomPadding(boolean show) {
+        if (column == null) return;
+        int extra = 0;
+        if (show) {
+            int measured = restartBar != null ? restartBar.getHeight() : 0;
+            extra = Math.max(dp(116), measured) + dp(28);
+        }
+        column.setPadding(0, statusBar(), 0, dp(36) + navigationBar() + extra);
     }
 
     private void showRestartBar() {
@@ -1421,10 +1402,11 @@ public class SettingsActivity extends Activity {
             floating.setMargins(dp(12), 0, dp(12), dp(12) + navigationBar());
             root.addView(restartBar, floating);
             Motion.rise(restartBar);
+            restartBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (restartBar != null) applyColumnBottomPadding(true);
+            });
             restartBar.post(() -> {
-                if (restartBar != null && column != null) {
-                    column.setPadding(0, statusBar(), 0, dp(32) + restartBar.getHeight() + dp(16) + navigationBar());
-                }
+                if (restartBar != null) applyColumnBottomPadding(true);
             });
         }
         if (show && restartBar instanceof LinearLayout) {
@@ -1442,8 +1424,7 @@ public class SettingsActivity extends Activity {
             restartBar = null;
             restartSymbol=null;restartWhy=null;restartAction=null;restartBackground=null;
         }
-        column.setPadding(0, statusBar(), 0,
-                dp(32) + (show ? dp(116) + navigationBar() : 0));
+        applyColumnBottomPadding(show);
     }
 
     /** The restart bar floats: a high-contrast rounded tonal container with the accent laid over it. */
@@ -1509,35 +1490,6 @@ public class SettingsActivity extends Activity {
     /** Local gradient and customization unlocked for all ImbaTok users. */
     private static boolean supporter() {
         return true;
-    }
-
-    
-
-    /**
-     * Ask once, on the third time this screen is opened.
-     *
-     * Once, and only once: refusing is remembered for good, and so is having
-     * been asked. Somebody who opens the settings twenty times should be left
-     * alone after the first answer.
-     */
-    private void maybeAskForSupport() {
-        try {
-            android.content.SharedPreferences prefs =
-                    getSharedPreferences(ImbaTok.PREFS, MODE_PRIVATE);
-            if (prefs.getBoolean(ASKED, false)) return;
-
-            int visits = prefs.getInt(VISITS, 0) + 1;
-            prefs.edit().putInt(VISITS, visits).apply();
-            if (visits < ON_VISIT) return;
-            prefs.edit().putBoolean(ASKED, true).apply();
-
-            column.post(() -> Popup.ask(this, Text.REMIND_TITLE, Text.REMIND_TEXT,
-                    Text.REMIND_MORE, () -> {},
-                    Text.REMIND_NEVER, null,
-                    null, null));
-        } catch (Throwable error) {
-            Diary.note("settings: " + error);
-        }
     }
 
     private void tookFree(boolean ok, String trouble) {
@@ -1693,11 +1645,6 @@ public class SettingsActivity extends Activity {
 
     private LinearLayout gradientCard() {
         LinearLayout card = card();
-        if (!Mine.holds(Tester.SUPPORTER)) {
-            card.addView(actionRow("gradient", Text.GRADIENT, null, () -> {}));
-            card.addView(caption(Text.GRADIENT_ONLY));
-            return card;
-        }
         if (gradientColours == null) gradientColours = Gradient.starting();
         if (gradientSlot >= gradientColours.size()) gradientSlot = 0;
 
@@ -3273,13 +3220,15 @@ public class SettingsActivity extends Activity {
             chip.addView(picture, new LinearLayout.LayoutParams(dp(36), dp(36)));
             TextView name = new TextView(this);
             name.setText(AvatarShape.nameOf(shape));
-            M3Type.line(name, 12, 0.4f);
+            M3Type.line(name, 11, 0.2f);
             name.setGravity(Gravity.CENTER);
-            name.setMaxLines(2);
+            name.setSingleLine(true);
+            name.setMaxLines(1);
             name.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
             name.setTag("name");
-            name.setPadding(0, dp(6), 0, 0);
-            chip.addView(name, new LinearLayout.LayoutParams(dp(94), ViewGroup.LayoutParams.WRAP_CONTENT));
+            name.setPadding(dp(4), dp(6), dp(4), 0);
+            chip.setMinimumWidth(dp(86));
+            chip.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             chips.add(chip);
             if (shape.equals(AvatarShape.chosen())) chosen = chip;
             chip.setOnClickListener(v -> {
@@ -3752,9 +3701,8 @@ public class SettingsActivity extends Activity {
         // a fork keep this line and the card that asks for support, rather
         // than moving the name into print nobody reads
         // a named update reads "ImbaTok Fun Update (2.2.1)": a name is easier to remember than numbers
-        String mod = Version.NAME.length() > 0 ? Version.NAME + " (" + Version.MOD + ")" : Version.MOD;
-        view.setText((Version.LITE ? "ImbaTok Lite " : "ImbaTok ") + mod
-                + (Version.LITE ? " beta  ·  TikTok Lite " : "  ·  TikTok ") + Version.TIKTOK
+        view.setText((Version.LITE ? "ImbaTok Lite " : "ImbaTok ") + Version.MOD
+                + (Version.LITE ? "  ·  TikTok Lite " : "  ·  TikTok ") + Version.TIKTOK
                 + "\n" + Text.MADE_BY);
         view.setTextColor(skin.muted());
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -5125,7 +5073,6 @@ public class SettingsActivity extends Activity {
             found += searchHit(results, Text.DOWNLOADS, Text.SEARCH_DOWNLOADS, () -> { });
             found += searchHit(results, Text.BACKUP, Text.SEARCH_BACKUP, () -> { });
             found += searchHit(results, Text.FONT, Text.SEARCH_FONT, () -> { fontOpen = true; });
-            found += searchHit(results, Text.BADGES, Text.SEARCH_BADGES, () -> { mineOpen = true; });
         }
         if (found == 0) results.addView(caption(Text.SEARCH_NONE));
         column.addView(wrap(results));
@@ -5229,26 +5176,25 @@ public class SettingsActivity extends Activity {
     }
 
     private void showSectionHelp() {
-        String[] notes = {"", Local.of("Акцент меняет цвет кнопок и вкладок. Тема и шрифты отдельно."),
-                Local.of("Значки и градиент на ник. Сначала надо один раз подтвердить аккаунт."),
-                Local.of("Удержание «Отправить» открывает скачивание и перемотку, удержание края видео ускоряет его."),
+        String[] notes = {"", Local.of("Тема, стиль кнопок ленты, Liquid Glass, шрифты и иконка."),
+                Local.of("Вид профиля, ID аккаунта и мои репосты."),
+                Local.of("Ультра качество/оптимизация, фильтры ленты, перемотка и защита экрана."),
                 Local.of("Скачивание, копии настроек, диагностика и журнал."),
-                Local.of("Здесь находятся версия мода, обновления, журнал и участники."), Local.of("Магазин и настройки плагинов. Ставь только те, которым доверяешь."),
-                Local.of("Автопродление серий и уведомления мода."),
-                Text.FUN_HELP};
+                Local.of("Версия ImbaTok, проверка обновлений на GitHub и ссылки."), Local.of("Локальные плагины."),
+                Local.of("Серии, режим призрака и уведомления.")};
         Panel.with(this,skin,Local.of("Подсказки")).text(notes[Math.max(0,Math.min(notes.length-1,settingsGroup))])
                 .quiet(Local.of("Обучение"),() -> Tutorial.show(this)).primary(Local.of("Понятно"),null).show();
     }
 
     private View groupNavigation() {
         LinearLayout list = card();
-        String[] icons = {"palette", "group", "play_circle", "tune", "info", "extension", "chat", "flare"};
-        String[] notes = {Local.of("Акцент, тема и шрифты"),
-                Local.of("Значки, градиент и аккаунт"),
-                Local.of("Просмотр, кнопки, защита экрана и регион"),
-                Local.of("Скачивание, копии и диагностика"),
-                Local.of("Версия, обновления и участники"), Local.of("Магазин и установленные"),
-                Local.of("Серии и уведомления"), Text.FUN_NOTE};
+        String[] icons = {"palette", "group", "play_circle", "tune", "info", "extension", "chat"};
+        String[] notes = {Local.of("Тема, кнопки ленты, Liquid Glass и шрифты"),
+                Local.of("Вид профиля, ID аккаунта и репосты"),
+                Local.of("Ультра режимы, фильтры ленты и защита экрана"),
+                Local.of("Скачивание, копии, перезапуск и диагностика"),
+                Local.of("Версия мода, обновления GitHub и ссылки"), Local.of("Установленные плагины"),
+                Local.of("Серии, призрак и уведомления")};
         // Shelf order on screen: what people touch daily first, the project itself last.
         // Lite has the shelves that have something on them for it
         int[] shelf = Version.LITE ? new int[] {1, 3, 2, 4, 5} : new int[] {1, 2, 3, 7, 4, 6, 5};
@@ -5357,6 +5303,7 @@ public class SettingsActivity extends Activity {
             if (one.getValue() >= 1 && one.getValue() <= 2 && !odd.contains(one.getKey())) small.add(one.getKey());
         // these stay on the shelf's page whatever is switched on in them: a page that
         // jumps into a tab of its own the moment its switch is turned is worse than none
+        small.add(PERF_AND_FILTERS);
         small.add(MOTION_BLUR);
         small.add(CLEAN_LINKS);
         return small;
@@ -5415,7 +5362,8 @@ public class SettingsActivity extends Activity {
                 || section.equals(Text.THANKS) || section.equals(Text.LINKS) || section.equals(Text.CHANNEL);
     }
 
-    private static final String BURN = Local.of("Защита экрана");
+    private static final String BURN = Local.of("Защита экрана"),
+            PERF_AND_FILTERS = Local.of("Режимы и фильтры");
     private static final String FRAMES = Local.of("Рамки аватарки"),
             FRAMES_NOTE = Local.of("Рамка вокруг аватарки, её видят все с модом"),
             MOTION = Local.of("Защита от укачивания"),
@@ -5904,7 +5852,7 @@ public class SettingsActivity extends Activity {
         never.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         never.setPadding(dp(8), dp(4), dp(8), dp(4));
         never.setOnClickListener(v -> {
-            AccountAppearance.prefs(this).edit().putBoolean(KEY_RESTART_HIDDEN, true).apply();
+            getSharedPreferences(ImbaTok.PREFS, MODE_PRIVATE).edit().putBoolean(KEY_RESTART_HIDDEN, true).apply();
             showRestartBar();
         });
         dismissRow.addView(never);

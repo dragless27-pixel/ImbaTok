@@ -652,9 +652,8 @@ class Build:
 
     # --------------------------------------------------------- the icons
 
-    #: what ships, in the order the settings show them (Android Adaptive Icon + legacy squircle)
+    #: Additional aliases shown after the built-in ImbaTok Classic default entry (total 6 icons)
     ICONS = [
-        ("classic", "ImbaTok Classic"),
         ("light", "ImbaTok Light"),
         ("material_you", "Material You Dynamic"),
         ("liquid_glass", "Liquid Glass"),
@@ -663,7 +662,6 @@ class Build:
     ]
 
     ICON_PACKAGE = 0x30
-    ICON_LAYER_PACKAGE = 0x33
     ICON_ALIAS = "com.imbatok.mod.Icon"
 
     def _default_icon_png(self) -> str:
@@ -684,8 +682,11 @@ class Build:
         from PIL import Image
         import io as _io
         layers = {}
-        for key, name in (("background", "background"), ("foreground", "foreground"), (None, "full")):
-            with Image.open(os.path.join(folder, name + ".png")) as picture:
+        for key, name in (("background", "background"), ("foreground", "foreground"), ("monochrome", "monochrome"), (None, "full")):
+            p = os.path.join(folder, name + ".png")
+            if not os.path.exists(p):
+                continue
+            with Image.open(p) as picture:
                 out = _io.BytesIO()
                 picture.convert("RGBA").resize((432, 432), Image.LANCZOS).save(out, "PNG", optimize=True)
                 layers[key] = out.getvalue()
@@ -742,7 +743,7 @@ class Build:
         self.detail("%d icons to choose from" % len(rows))
 
     def add_icon_choices(self, apk: Apk, arsc: Arsc, manifest: Axml):
-        """Put the 6 adaptive icons in the apk, in the table, and in the manifest."""
+        """Put the 5 additional adaptive icons (+ Classic default) in the apk, single package 0x30, and manifest."""
         from . import vector as vector_module
         entry, target = manifest_module.launcher_entry(manifest)
         label = LABEL
@@ -762,24 +763,25 @@ class Build:
                 src_layer = os.path.join(self.root, "icons", "launcher", key + suffix)
                 with open(src_layer, "rb") as handle:
                     apk.add(path_in_apk, handle.read())
-                layer_entries.append((key + suffix[:-4], path_in_apk))
+                layer_entries.append(("ic_imbatok_" + key + suffix[:-4], path_in_apk))
 
-            bg_id = (self.ICON_LAYER_PACKAGE << 24) | (1 << 16) | layer_idx
-            fg_id = (self.ICON_LAYER_PACKAGE << 24) | (1 << 16) | (layer_idx + 1)
-            mono_id = (self.ICON_LAYER_PACKAGE << 24) | (1 << 16) | (layer_idx + 2)
+            bg_id = (self.ICON_PACKAGE << 24) | (1 << 16) | layer_idx
+            fg_id = (self.ICON_PACKAGE << 24) | (1 << 16) | (layer_idx + 1)
+            mono_id = (self.ICON_PACKAGE << 24) | (1 << 16) | (layer_idx + 2)
             layer_idx += 3
 
             xml_path = "res/imbatok/%s_adaptive.xml" % key
             apk.add(xml_path, vector_module.build_adaptive(bg_id, fg_id, mono_id))
-            adaptive_entries.append((key, legacy_path, xml_path))
+            adaptive_entries.append(("ic_imbatok_" + key, legacy_path, xml_path))
 
-        table = resadd.add_files(arsc.build(), self.ICON_LAYER_PACKAGE, "drawable", layer_entries, "imbatok.layers")
-        extended = resadd.add_adaptive_icons(table, self.ICON_PACKAGE, adaptive_entries)
-        self.detail("%d adaptive icons added to the resource table as package 0x%02X"
+        extended = resadd.add_adaptive_package(
+            arsc.build(), self.ICON_PACKAGE, layer_entries, adaptive_entries, "imbatok"
+        )
+        self.detail("%d adaptive icons added to package 0x%02X (single-package layout)"
                     % (len(adaptive_entries), self.ICON_PACKAGE))
 
         for index, (key, name) in enumerate(self.ICONS):
-            res_id = (self.ICON_PACKAGE << 24) | (1 << 16) | index
+            res_id = (self.ICON_PACKAGE << 24) | (2 << 16) | index
             manifest_module.add_icon_alias(
                 manifest, "%s%d" % (self.ICON_ALIAS, index), target, res_id,
                 label, enabled=False)

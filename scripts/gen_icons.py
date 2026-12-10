@@ -267,6 +267,7 @@ def main() -> None:
     full_1024.save(os.path.join(imbatok_dir, "full.png"), "PNG", optimize=True)
     bg_1024.save(os.path.join(imbatok_dir, "background.png"), "PNG", optimize=True)
     fg_1024.save(os.path.join(imbatok_dir, "foreground.png"), "PNG", optimize=True)
+    mono_1024.save(os.path.join(imbatok_dir, "monochrome.png"), "PNG", optimize=True)
     full_1024.resize((512, 512), Image.LANCZOS).save(
         os.path.join(imbatok_dir, "preview-512.png"), "PNG", optimize=True
     )

@@ -45,18 +45,18 @@ class HeartReuseRuntimeTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'JDK required')
     def test_pool_reuse_cancellation_and_missing_target(self):
         sources = dict(STUBS)
-        sources['com/imbatok/mod/Heart.java'] = (ROOT / 'inject/java/com/imbatok/mod/Heart.java').read_text()
+        sources['com/imbatok/mod/Heart.java'] = (ROOT / 'inject/java/com/imbatok/mod/Heart.java').read_text(encoding='utf-8')
         sources['com/imbatok/mod/HeartReuseCheck.java'] = HARNESS
         with tempfile.TemporaryDirectory() as folder:
             paths = []
             for name, content in sources.items():
                 path = pathlib.Path(folder) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content)
+                path.write_text(content, encoding='utf-8')
                 paths.append(str(path))
-            built = subprocess.run(['javac', '-d', folder, *paths], capture_output=True, text=True)
+            built = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', folder, *paths], capture_output=True, text=True, encoding='utf-8', errors='replace')
             self.assertEqual(0, built.returncode, built.stderr)
-            ran = subprocess.run(['java', '-cp', folder, 'com.imbatok.mod.HeartReuseCheck'], capture_output=True, text=True)
+            ran = subprocess.run(['java', '-cp', folder, 'com.imbatok.mod.HeartReuseCheck'], capture_output=True, text=True, encoding='utf-8', errors='replace')
             self.assertEqual(0, ran.returncode, ran.stderr)
 
     def test_native_setup_hook_is_once_per_use_and_idempotent(self):

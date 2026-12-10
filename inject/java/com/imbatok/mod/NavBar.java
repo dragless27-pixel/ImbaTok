@@ -932,24 +932,40 @@ final class NavBar {
          * name under it, and the chosen one in a lighter drop of glass, in the accent colour.
          */
         private void glassBar(Canvas canvas, int ink, int shell, int lit) {
+            boolean dark = NavBar.bright(ground) < .5f;
+            int contrastInk = dark ? 0xFFF8F9FC : 0xFF14161F;
+            int quiet = mix(shell, contrastInk, 0.72f);
+            int safeLit = (NavBar.bright(lit) < .5f) == dark ? contrastInk : lit;
             float round = body.height() / 2f;
             fill.setColor(shell);
             if (!Design.draw(canvas, this, glassHost.get(), body, round, round, shell, 0)) {
                 fill.setColor((shell & 0xffffff) | 0xD0000000);
                 canvas.drawRoundRect(body, round, round, fill);
             }
-            boolean dark = NavBar.bright(ground) < .5f;
-            int quiet = mix(ground, ink, 0.86f);
             float icon = 24f * unit, label = 10.5f * unit;
             boolean peeking = SystemClock.uptimeMillis() < peekUntil;
             if (!Float.isNaN(dropX) && tabs.length > 0 && hold < 0.99f) {
-                // the drop: always on the chosen tab, sliding to the next one, fading as it grows into the lens
+                // Liquid Glass active drop: bright frost in dark mode, soft accent frost with white rim on light screens
                 float each = (body.width() - 8f * unit) / tabs.length;
                 float halfW = each / 2f - 2f * unit, halfH = body.height() / 2f - 4f * unit;
                 box.set(dropX - halfW, body.centerY() - halfH, dropX + halfW, body.centerY() + halfH);
-                fill.setColor(dark ? 0xFFFFFFFF : 0xFF000000);
-                fill.setAlpha(Math.round((dark ? 34f : 20f) * (1f - hold)));
+                float vis = 1f - hold;
+                if (dark) {
+                    fill.setColor(0xFFFFFFFF);
+                    fill.setAlpha(Math.round(46f * vis));
+                } else {
+                    int dropColour = mix(0xFFFFFFFF, accent | 0xFF000000, 0.28f);
+                    fill.setColor(dropColour);
+                    fill.setAlpha(Math.round(92f * vis));
+                }
                 canvas.drawRoundRect(box, halfH, halfH, fill);
+                fill.setStyle(Paint.Style.STROKE);
+                fill.setStrokeWidth(Math.max(1f, unit * 0.8f));
+                fill.setColor(dark ? 0x55FFFFFF : 0xAAFFFFFF);
+                fill.setAlpha(Math.round((dark ? 85f : 165f) * vis));
+                canvas.drawRoundRect(box, halfH, halfH, fill);
+                fill.setStyle(Paint.Style.FILL);
+                fill.setAlpha(255);
             }
             for (Tab tab : tabs) {
                 int saved = -1;
@@ -957,13 +973,13 @@ final class NavBar {
                 if (seen < 0.99f) saved = canvas.saveLayerAlpha(tab.left, body.top, tab.right, body.bottom, Math.round(seen * 255f));
                 float centre = (tab.left + tab.right) / 2f;
                 if (tab.kind == CREATE) {
-                    create(canvas, centre, body.centerY(), ink, lit);
+                    create(canvas, centre, body.centerY(), contrastInk, safeLit);
                     if (saved >= 0) canvas.restoreToCount(saved);
                     continue;
                 }
                 float lift = Float.isNaN(dropX) ? tab.open
                         : Math.max(0f, 1f - Math.abs(centre - dropX) / Math.max(1f, tab.right - tab.left));
-                int colour = mix(quiet, lit, lift);
+                int colour = mix(quiet, safeLit, lift);
                 boolean named = tab.name != null && tab.name.length() > 0;
                 float iconTop = named ? body.centerY() - (icon + 2f * unit + label) / 2f : body.centerY() - icon / 2f;
                 emblem(canvas, tab, centre - icon / 2f, iconTop, icon, colour);

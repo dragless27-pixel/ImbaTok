@@ -64,7 +64,7 @@ final class Text {
     static final String BLOCK_AUTHOR=pick("Не предлагать этого автора","Не пропонувати цього автора","Hide this author");
     static final String BLOCK_LIMIT=pick("В списке уже 50 авторов","У списку вже 50 авторів","The list already contains 50 authors");
     static final String HIDE_STORIES=pick("Скрывать истории","Приховувати історії","Hide stories");
-    static final String HIDE_SUGGESTIONS=pick("Скрывать карточки рекомендаций","Приховувати картки рекомендацій","Hide recommendation cards");
+    static final String HIDE_SUGGESTIONS=pick("Скрывать «Вам может понравиться»","Приховувати «Вам може сподобатися»","Hide “You might like”");
     static final String DL_QUALITY=pick("Качество загрузки","Якість завантаження","Download quality");
     static final String DL_NATIVE=pick("Штатное","Стандартна","Original");
     static final String DL_MAX=pick("Максимальное доступное","Максимальна доступна","Highest available");
@@ -101,7 +101,7 @@ final class Text {
             "Вход через Google в ImbaTok Lite не работает. Войди по почте или номеру телефона.",
             "Вхід через Google у ImbaTok Lite не працює. Увійди за поштою або номером телефону.",
             "Signing in with Google does not work in ImbaTok Lite. Use your e-mail or phone number.");
-    static final String APPEARANCE = pick("Внешний вид", "Зовнішній вигляд", "Appearance");
+    static final String APPEARANCE = pick("Оформление", "Оформлення", "Appearance");
     static final String DESIGN = pick("Стиль интерфейса", "Стиль інтерфейсу", "Interface style");
     static final String DESIGN_NOTE = pick("Как выглядят меню и экраны TikTok", "Як виглядають меню й екрани TikTok", "How TikTok’s menus and screens look");
     static final String PROFILE_PREVIEW = pick("Так значок будет выглядеть у ника",
@@ -339,11 +339,6 @@ final class Text {
 
     static final String GRADIENT_NOTE = pick("Видят все с ImbaTok. Менять можно раз в минуту.", "Бачать усі з ImbaTok. Змінювати можна раз на хвилину.", "Seen by everyone with ImbaTok. Can change once a minute.");
 
-    static final String GRADIENT_ONLY = pick(
-            "Только для поддержавших разработку",
-            "Лише для тих, хто підтримав розробку",
-            "For the people who supported the project");
-
     static final String GRADIENT_HUE = pick("Цвет", "Колір", "Hue");
     static final String GRADIENT_SAT = pick("Насыщенность", "Насиченість", "Saturation");
     static final String GRADIENT_VALUE = pick("Яркость", "Яскравість", "Brightness");
@@ -355,9 +350,9 @@ final class Text {
 
     static final String GRADIENT_SAVED = pick("Готово", "Готово", "Done");
     static final String GRADIENT_REFUSED = pick(
-            "Сервер отказал. Раз в минуту, и только для поддержавших.",
-            "Сервер відмовив. Раз на хвилину, і лише для тих, хто підтримав.",
-            "The server said no. Once a minute, and supporters only.");
+            "Не удалось сохранить, попробуй позже.",
+            "Не вдалося зберегти, спробуй пізніше.",
+            "Could not save, try again later.");
     static final String GRADIENT_NO_ACCOUNT = pick(
             "Сначала войди в аккаунт", "Спочатку увійди в акаунт", "Sign in first");
 
@@ -557,17 +552,12 @@ final class Text {
     static final String ICON_CONTEST = pick(
             "Участвовать в конкурсе", "Взяти участь у конкурсі", "Enter the contest");
 
-    static final String ICON_DEFAULT = pick("Вайс-Сити (GTA VI)", "Вайс-Сіті (GTA VI)", "Vice City (GTA VI)");
+    static final String ICON_DEFAULT = pick("ImbaTok Classic", "ImbaTok Classic", "ImbaTok Classic");
 
     // -------------------------------------------------------- the donation
 
     static final String DONATE_BANNER = pick(
             "Значок профиля", "Значок профілю", "Profile badge");
-
-    static final String DONATE_BANNER_TEXT = pick(
-            "От 250 ₽ или 300 ⭐: значок, рамка профиля только для поддержавших, градиент на ник и закрытый чат.",
-            "Від 250 ₽ або 300 ⭐: значок, рамка профілю лише для тих, хто підтримав, градієнт на нік і закритий чат.",
-            "From 250 ₽ or 300 ⭐: a badge, a profile frame only supporters have, a gradient name and the private chat.");
 
     static final String DONATE_BANNER_BUTTON = pick(
             "Поддержать", "Підтримати", "Support");
@@ -711,7 +701,7 @@ final class Text {
     static final String UI_FILE_INSTALL = pick("Установить стиль .mtui", "Встановити стиль .mtui", "Install a .mtui style");
     static final String UI_FILE_INSTALL_NOTE = pick("Свой стиль интерфейса из файла", "Власний стиль інтерфейсу з файлу", "An interface style from a file");
     static final String UI_FILE_SAVE = pick("Сохранить стиль в файл", "Зберегти стиль у файл", "Save the style as a file");
-    static final String UI_FILE_SAVE_NOTE = pick("Все числа текущего стиля: с этого удобно начать свой", "Усі числа поточного стилю: з цього зручно почати свій", "Every number of this style: a starting point for your own");
+    static final String UI_FILE_SAVE_NOTE = pick("Все настройки текущего стиля: с этого удобно начать свой", "Усі налаштування поточного стилю: з цього зручно почати свій", "All settings of this style: a starting point for your own");
     static final String UI_FILE_DOCS = pick("Как сделать свой стиль", "Як зробити свій стиль", "How to make a style");
     static final String UI_FILE_COPY = pick("копия", "копія", "copy");
     static final String UI_FILE_REVIEW = pick("Стиль интерфейса", "Стиль інтерфейсу", "Interface style");
@@ -798,22 +788,6 @@ final class Text {
 
     static final String SPEED_LOCK = pick("Закрепление скорости", "Закріплення швидкості", "Speed lock");
 
-    static final String REMIND_TITLE = pick(
-            "Нравится ImbaTok?", "Подобається ImbaTok?", "Enjoying ImbaTok?");
-
-    static final String REMIND_TEXT = pick(
-            "Поддержи разработку: значок рядом с ником, рамка профиля только для поддержавших, "
-                    + "градиент на ник и закрытый чат.",
-            "Підтримай розробку: значок поруч із ніком, рамка профілю лише для тих, хто підтримав, "
-                    + "градієнт на нік і закритий чат.",
-            "Support the making of it: a badge beside your name, a profile frame only supporters "
-                    + "have, a gradient on the name and the private chat.");
-
-    static final String REMIND_MORE = pick("Подробнее", "Докладніше", "Tell me more");
-
-    static final String REMIND_NEVER = pick(
-            "Больше не напоминать", "Більше не нагадувати", "Never remind me");
-
     static final String STREAK_ALL = pick(
             "Отправить огонёк всем", "Надіслати вогник усім", "Send the flame to everyone");
 
@@ -860,7 +834,7 @@ final class Text {
             "The cats are still on their way; try again");
 
     static final String HIDE_LIVE = pick(
-            "Скрыть трансляции", "Сховати трансляції", "Hide live rooms");
+            "Скрывать «Популярные эфиры»", "Приховувати «Популярні ефіри»", "Hide “Popular LIVE”");
 
     static final String HIDE_PHOTOS = pick(
             "Скрыть фото-посты", "Сховати фото-пости", "Hide slideshows");
@@ -1126,11 +1100,6 @@ final class Text {
             "Вышла версия", "Вийшла версія", "There is a version");
 
     static final String UPDATE_GET = pick("Скачать", "Завантажити", "Get it");
-    static final String UPDATE_IN_STORE = pick("Обновления выходят в ImbaTok Store, данные остаются.", "Оновлення виходять у ImbaTok Store, дані лишаються.", "Updates come out in ImbaTok Store, and your data stays.");
-    static final String UPDATE_GET_STORE = pick(
-            "ImbaTok Store у тебя ещё нет, его можно скачать отсюда.", "ImbaTok Store у тебе ще немає, його можна завантажити звідси.", "You don't have ImbaTok Store yet; get it here.");
-    static final String UPDATE_OPEN_STORE = pick("Открыть ImbaTok Store", "Відкрити ImbaTok Store", "Open ImbaTok Store");
-    static final String UPDATE_DOWNLOAD_STORE = pick("Скачать ImbaTok Store", "Завантажити ImbaTok Store", "Get ImbaTok Store");
 
     static final String UPDATE_LATER = pick("Назад", "Назад", "Back");
 
@@ -1143,10 +1112,10 @@ final class Text {
             "Не получилось скачать", "Не вдалося завантажити", "Could not get it");
 
     static final String UPDATE_NONE = pick(
-            "Уже последняя версия", "Вже остання версія", "This is the latest");
+            "Установлена последняя версия ImbaTok", "Встановлено останню версію ImbaTok", "You are on the latest version of ImbaTok");
 
     static final String UPDATE_NO_ANSWER = pick(
-            "Сервер не ответил", "Сервер не відповів", "The server did not answer");
+            "Не удалось проверить обновления. Проверьте подключение к сети.", "Не вдалося перевірити оновлення. Перевірте мережу.", "Could not check for updates. Check your connection.");
 
     static final String UPDATE_ALLOW = pick(
             "Разрешите установку из этого источника, и я поставлю",
@@ -1440,8 +1409,8 @@ final class Text {
     static final String PAGE_BACKUP_NOTE = pick("Сохранить и вернуть настройки мода", "Зберегти й повернути налаштування мода", "Save and restore the mod's settings");
     static final String PAGE_DIAGNOSTICS_NOTE = pick("Отчёты о сбоях и подвисаниях", "Звіти про збої та підвисання", "Crash and lag reports");
     static final String PAGE_DIARY_NOTE = pick("Журнал мода, если что-то сломалось", "Журнал мода, якщо щось зламалося", "The mod’s log, for when something breaks");
-    static final String PAGE_UPDATE_NOTE = pick("Версия, обновления и канал", "Версія, оновлення та канал", "Version, updates and the channel");
-    static final String PAGE_LINKS_NOTE = pick("Сайт, Telegram и исходники", "Сайт, Telegram і вихідний код", "Site, Telegram and the source");
+    static final String PAGE_UPDATE_NOTE = pick("Версия и обновления с GitHub", "Версія й оновлення з GitHub", "Version and updates from GitHub");
+    static final String PAGE_LINKS_NOTE = pick("Исходный код и автор проекта", "Вихідний код і автор проєкту", "Source code and project author");
     static final String PAGE_THANKS_NOTE = pick("Кто помогал и как поддержать", "Хто допомагав і як підтримати", "Who helped, and how to support");
     static final String PAGE_STREAKS_NOTE = pick("Чтобы серии не сгорали", "Щоб серії не згоряли", "So streaks do not run out");
     static final String PAGE_NOTIFICATIONS_NOTE = pick("Какие уведомления TikTok показывать", "Які сповіщення TikTok показувати", "Which TikTok notifications to show");
@@ -1511,21 +1480,21 @@ final class Text {
             pick("Добро пожаловать в ImbaTok", "Ласкаво просимо в ImbaTok", "Welcome to ImbaTok"),
             pick("Своя палитра", "Своя палітра", "Your own palette"),
             pick("Защита экрана", "Захист екрана", "Screen protection"),
-            pick("Значки и градиент", "Значки й градієнт", "Badges and a gradient"),
+            pick("Стиль кнопок ленты", "Стиль кнопок стрічки", "Feed button style"),
             pick("Всё под рукой", "Все під рукою", "Everything at hand")};
     static final String[] TUTORIAL_WORDS = {
-            pick("Все функции мода собраны в одном месте: профиль → меню → настройки TikTok → ImbaTok.",
-                    "Усі функції мода зібрано в одному місці: профіль → меню → налаштування TikTok → ImbaTok.",
-                    "Every feature of the mod lives in one place: profile → menu → TikTok settings → ImbaTok."),
-            pick("Откройте «Внешний вид» → «Акцент». Круг — доступный цвет, квадрат — выбранный.",
-                    "Відкрийте «Зовнішній вигляд» → «Акцент». Коло — доступний колір, квадрат — вибраний.",
-                    "Open Appearance → Accent. A circle is an available colour, a square is the chosen one."),
+            pick("Все функции мода собраны в одном месте: профиль → меню → настройки TikTok → Настройки ImbaTok.",
+                    "Усі функції мода зібрано в одному місці: профіль → меню → налаштування TikTok → Налаштування ImbaTok.",
+                    "Every feature of the mod lives in one place: profile → menu → TikTok settings → ImbaTok settings."),
+            pick("Откройте «Оформление» → «Тема». Круг — доступный цвет, квадрат — выбранный.",
+                    "Відкрийте «Оформлення» → «Тема». Коло — доступний колір, квадрат — вибраний.",
+                    "Open Appearance → Theme. A circle is an available colour, a square is the chosen one."),
             pick("Кнопка с глазом в ленте делает кнопки прозрачными. Закрытый глаз — защита включена. Видео и фото не меняются, а сердце двойного тапа остаётся ярким.",
                     "Кнопка з оком у стрічці робить кнопки прозорими. Заплющене око — захист увімкнено. Відео та фото не змінюються, а серце подвійного дотику лишається яскравим.",
                     "The eye button in the feed makes the buttons transparent. A closed eye means protection is on. Videos and photos stay as they are, and the double-tap heart stays bright."),
-            pick("В разделе «Профиль» лежат значки и градиент на ник. Чтобы менять их, аккаунт подтверждается один раз: код на минуту ставится в описание профиля.",
-                    "У розділі «Профіль» лежать значки й градієнт на нік. Щоб змінювати їх, акаунт підтверджується один раз: код на хвилину ставиться в опис профілю.",
-                    "Badges and the gradient on your name live under Profile. Changing them takes proving the account once: a code sits in your bio for a minute."),
+            pick("В разделе «Оформление» → «Стиль кнопок ленты» можно выбрать форму подложки Material 3, Liquid Glass и кастомную иконку лайка.",
+                    "У розділі «Оформлення» → «Стиль кнопок стрічки» можна вибрати форму підкладки Material 3, Liquid Glass і кастомну іконку вподобайки.",
+                    "Under Appearance → Feed button style you can customize Material 3 container shapes, Liquid Glass, and custom like icons."),
             pick("Прозрачность меняется сразу. Если другой настройке нужен перезапуск, снизу появится кнопка. Отчёты о сбоях включаются в «Диагностике». Это обучение можно открыть снова в ImbaTok.",
                     "Прозорість змінюється одразу. Якщо іншому налаштуванню потрібен перезапуск, знизу з’явиться кнопка. Звіти про збої вмикаються в «Діагностиці». Це навчання можна відкрити знову в ImbaTok.",
                     "Transparency changes at once. When another setting needs a restart, a button appears at the bottom. Crash reports are switched in Diagnostics. You can reopen this tour in ImbaTok.")};

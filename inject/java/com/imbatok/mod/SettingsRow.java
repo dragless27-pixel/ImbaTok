@@ -89,9 +89,14 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
             }
         }
         if (!SETTINGS_ACTIVITY.equals(name)) {
-            // every screen would drown the diary; the ones worth knowing about
-            // are the ones that might be the settings screen under a new name
-            if (name.toLowerCase(Locale.US).contains("setting")) Diary.note("saw " + name);
+            if (name.toLowerCase(Locale.US).contains("setting") && !name.startsWith("com.imbatok.mod.")) {
+                Diary.note("saw " + name);
+                final View d = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
+                if (d != null && d.getTag(NATIVE_STYLE_TAG) == null) {
+                    d.setTag(NATIVE_STYLE_TAG, Boolean.TRUE);
+                    d.getViewTreeObserver().addOnGlobalLayoutListener(() -> styleNativeSettings(d, activity));
+                }
+            }
             return;
         }
         Diary.note("settings screen is up");
@@ -202,8 +207,8 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         public void onGlobalLayout() {
             try {
                 if (box == null) inject(this);
+                styleNativeSettings(activity.getWindow().getDecorView(), activity);
                 if (box == null || container == null) return;
-                if (SettingsCell.drawn()) fold(box, true);
                 int pages = 0;
                 for (int i = 0; i < container.getChildCount(); i++) {
                     if (container.getChildAt(i).getVisibility() == View.VISIBLE) pages++;
@@ -322,32 +327,134 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
 
     // ------------------------------------------------------------- the row
 
+    private static final int NATIVE_STYLE_TAG = 0x4D61727A;
+    private static final int CARD_STYLED_TAG = 0x4D61727B;
+
+    private static void styleNativeSettings(View root, Activity activity) {
+        if (root == null) return;
+        Skin skin = Skin.of(root);
+        styleTree(root, skin, activity, 0);
+    }
+
+    private static void styleTree(View view, Skin skin, Activity activity, int depth) {
+        if (view == null || depth > 16 || view.getVisibility() != View.VISIBLE) return;
+        String cname = view.getClass().getName();
+        if (cname.contains("ComposeView")) return;
+        if (view instanceof TextView) {
+            TextView tv = (TextView) view;
+            CharSequence cs = tv.getText();
+            if (cs != null && cs.length() >= 14) {
+                String txt = cs.toString();
+                if (txt.contains("конфиденциальност") || txt.contains("Privacy") || inTopNavBar(tv)) {
+                    if (tv.getMaxLines() != 1) {
+                        tv.setMaxLines(1);
+                        tv.setSingleLine(true);
+                        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                        if (android.os.Build.VERSION.SDK_INT >= 23) {
+                            tv.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+                        }
+                        if (android.os.Build.VERSION.SDK_INT >= 26) {
+                            try {
+                                tv.setAutoSizeTextTypeUniformWithConfiguration(13, 19, 1, TypedValue.COMPLEX_UNIT_SP);
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        if (cname.contains("RecyclerView") && view instanceof ViewGroup && view.getTag(CARD_STYLED_TAG) == null) {
+            ViewGroup rv = (ViewGroup) view;
+            if (rv.getChildCount() > 0) {
+                for (int i = 0; i < rv.getChildCount(); i++) {
+                    View row = rv.getChildAt(i);
+                    if (row.getTag(CARD_STYLED_TAG) != null) continue;
+                    if (row instanceof ViewGroup && row.getHeight() >= dp(activity, 44)) {
+                        row.setTag(CARD_STYLED_TAG, Boolean.TRUE);
+                        GradientDrawable cardBg = new GradientDrawable();
+                        cardBg.setColor(skin.card);
+                        cardBg.setCornerRadius(dp(activity, 20));
+                        row.setBackground(cardBg);
+                        ViewGroup.LayoutParams lp = row.getLayoutParams();
+                        if (lp instanceof ViewGroup.MarginLayoutParams) {
+                            ViewGroup.MarginLayoutParams mp = (ViewGroup.MarginLayoutParams) lp;
+                            int m = dp(activity, 12);
+                            if (mp.leftMargin == 0 && mp.rightMargin == 0) {
+                                mp.leftMargin = m;
+                                mp.rightMargin = m;
+                                mp.bottomMargin = Math.max(mp.bottomMargin, dp(activity, 6));
+                                row.setLayoutParams(mp);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                styleTree(group.getChildAt(i), skin, activity, depth + 1);
+            }
+        }
+    }
+
+    private static boolean inTopNavBar(View view) {
+        android.view.ViewParent p = view.getParent();
+        for (int i = 0; i < 4 && p instanceof View; i++) {
+            if (((View) p).getClass().getName().contains("TuxNavBar")) return true;
+            p = p.getParent();
+        }
+        return false;
+    }
+
     private View row(final Activity activity, Skin skin) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(activity, 16), 0, dp(activity, 16), 0);
+        row.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 16), dp(activity, 10));
 
         GradientDrawable background = new GradientDrawable();
         background.setColor(skin.card);
-        background.setCornerRadius(skin.radius);
+        background.setCornerRadius(dp(activity, 24));
         row.setBackground(background);
 
+        android.widget.FrameLayout badge = new android.widget.FrameLayout(activity);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor((Accent.colour() & 0x00FFFFFF) | 0x24000000);
+        badgeBg.setCornerRadius(dp(activity, 14));
+        badge.setBackground(badgeBg);
+
         ImageView glyph = new ImageView(activity);
-        glyph.setImageDrawable(new ImbaMiniLogo(skin.muted(), true));
+        glyph.setImageDrawable(new ImbaMiniLogo(Accent.colour(), true));
         glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
         glyph.setContentDescription("ImbaTok");
-        row.addView(glyph, new LinearLayout.LayoutParams(dp(activity, 24), dp(activity, 24)));
+        android.widget.FrameLayout.LayoutParams gp = new android.widget.FrameLayout.LayoutParams(
+                dp(activity, 24), dp(activity, 24), Gravity.CENTER);
+        badge.addView(glyph, gp);
+        row.addView(badge, new LinearLayout.LayoutParams(dp(activity, 42), dp(activity, 42)));
 
+        LinearLayout words = new LinearLayout(activity);
+        words.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(activity);
         title.setText(Text.ROW);
         title.setTextColor(skin.text);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        title.setMaxLines(1);
+        title.setSingleLine(true);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        words.addView(title);
+
+        TextView note = new TextView(activity);
+        note.setText(Local.of("Оформление, Liquid Glass, лента"));
+        note.setTextColor(skin.muted());
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        note.setMaxLines(1);
+        words.addView(note);
+
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleParams.leftMargin = dp(activity, 16);
-        row.addView(title, titleParams);
+        titleParams.leftMargin = dp(activity, 14);
+        row.addView(words, titleParams);
 
         TextView chevron = new TextView(activity);
         chevron.setText("\u203A");
@@ -355,6 +462,7 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         chevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         row.addView(chevron);
 
+        Motion.press(row);
         row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -370,7 +478,7 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         box.setPadding(skin.margin, statusBar(activity) + dp(activity, 8),
                 skin.margin, dp(activity, 8));
         box.addView(row, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 56)));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return box;
     }
 

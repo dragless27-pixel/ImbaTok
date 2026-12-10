@@ -399,13 +399,13 @@ final class Md3 {
 
     // ---------------------------------------------------- the feed's buttons
 
-    /** Keep the optional icon set, with no cards behind the video's action rail. */
+    /** Keep the optional icon set, without stripping RailStyle containers. */
     static void rail(View slot, int which) {
         try {
             if (slot == null) return;
             forgetIcons(slot, 0);
             icons(slot, which);
-            strip(slot);
+            if ("none".equals(RailStyle.shape())) strip(slot);
         } catch (Throwable error) {
             Diary.detail("md3: rail: " + error);
         }
@@ -721,13 +721,14 @@ final class Md3 {
                 }
                 strip = feedTabs.get();
                 if (strip != null && strip.isAttachedToWindow()) {
+                    boolean topGlass = on(FEED) || Design.glass();
                     int chosen = chosenIn(strip);
                     if (chosen != feedChosen) {
                         feedChosen = chosen;
-                        springFeedPill(strip, on(FEED), chosen);
+                        springFeedPill(strip, topGlass, chosen);
                     }
                     // TikTok gives the line its colour back when the feed under it changes
-                    underline(strip, false);
+                    underline(strip, !topGlass);
                 }
             } catch (Throwable ignored) {
                 // a list taken apart in the middle of a frame is looked at again on the next
@@ -820,7 +821,8 @@ final class Md3 {
                     ? ((ViewGroup) inner).getChildAt(0) : null;
             if (!(words instanceof ViewGroup) || ((ViewGroup) words).getChildCount() < 2) return;
             ViewGroup strip = (ViewGroup) words;
-            if (!on(FEED)) {
+            boolean topGlass = on(FEED) || Design.glass();
+            if (!topGlass) {
                 Md3.strip(window);
                 Md3.strip(strip);
                 for (int i = 0; i < strip.getChildCount(); i++) Md3.strip(strip.getChildAt(i));
@@ -828,10 +830,16 @@ final class Md3 {
                 feedTabs = new WeakReference<ViewGroup>(null);
                 return;
             }
-            float unit = row.getResources().getDisplayMetrics().density;
-            Shape capsule = wear(window, PILL);
-            capsule.top = capsule.bottom = 9f * unit;
-            capsule.dress(window, OVER_VIDEO);
+            if (Design.glass()) {
+                Md3.strip(window);
+            } else {
+                float unit = row.getResources().getDisplayMetrics().density;
+                Shape capsule = wear(window, PILL);
+                capsule.top = capsule.bottom = 9f * unit;
+                capsule.dress(window, OVER_VIDEO);
+            }
+            underline(strip, false);
+            applyTabTextContrast(strip);
             if (feedTabs.get() != strip) {
                 feedTabs = new WeakReference<ViewGroup>(strip);
                 feedChosen = -2;
@@ -900,17 +908,37 @@ final class Md3 {
     private static final java.util.WeakHashMap<Class<?>, java.lang.reflect.Method> PAGER_LISTENER_METHOD =
             new java.util.WeakHashMap<Class<?>, java.lang.reflect.Method>();
 
-    /** Liquid Glass spring-physics morphing pill for the top feed tabs ("Рекомендации / Подписки / ..."). */
+    /** Ensure top feed tab labels remain crisp & high contrast over any video background. */
+    private static void applyTabTextContrast(View view) {
+        if (view instanceof android.widget.TextView) {
+            android.widget.TextView tv = (android.widget.TextView) view;
+            float d = tv.getResources().getDisplayMetrics().density;
+            tv.setShadowLayer(2.5f * d, 0f, 0.8f * d, 0x99000000);
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) view;
+            for (int i = 0; i < g.getChildCount(); i++) applyTabTextContrast(g.getChildAt(i));
+        }
+    }
+
+    /** Liquid Glass spring-physics morphing pill for the top feed tabs ("Сообщество / Подписки / Рекомендации"). */
     private static void springFeedPill(ViewGroup strip, boolean on, int chosen) {
         if (!on) {
             strip(strip);
             return;
         }
+        strip.setWillNotDraw(false);
         Drawable bg = strip.getBackground();
         SpringTabPill pill = bg instanceof SpringTabPill ? (SpringTabPill) bg : null;
         if (pill == null) {
             pill = new SpringTabPill(strip);
             strip.setBackground(pill);
+            final SpringTabPill boundPill = pill;
+            strip.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                int sel = chosenIn(strip);
+                if (sel >= 0) boundPill.moveTo(sel);
+            });
         }
         attachFeedPager(strip, pill);
         if (chosen >= 0) pill.moveTo(chosen);
@@ -974,7 +1002,7 @@ final class Md3 {
 
     private static View findHorizontalPager(ViewGroup strip) {
         android.view.ViewParent p = strip.getParent();
-        for (int up = 0; up < 6 && p instanceof ViewGroup; up++) {
+        for (int up = 0; up < 8 && p instanceof ViewGroup; up++) {
             ViewGroup parent = (ViewGroup) p;
             View found = scanHorizontalPager(parent, 0, strip);
             if (found != null) return found;
@@ -984,9 +1012,9 @@ final class Md3 {
     }
 
     private static View scanHorizontalPager(View view, int depth, View skip) {
-        if (view == null || view == skip || depth > 5) return null;
+        if (view == null || view == skip || depth > 7) return null;
         String name = view.getClass().getName();
-        if (name.contains("ViewPager") && !name.contains("Vertical")) return view;
+        if ((name.contains("ViewPager") || name.contains("Pager")) && !name.contains("Vertical")) return view;
         if (view instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) view;
             for (int i = 0; i < g.getChildCount(); i++) {
@@ -1110,18 +1138,18 @@ final class Md3 {
             ViewGroup strip = host.get();
             if (strip == null || curW <= 0f) return;
             float d = strip.getResources().getDisplayMetrics().density;
-            float padY = 12f * d;
-            float stretch = scrolling ? 2.5f * d : Math.min(4f * d, Math.abs(velX) * 0.004f);
             Rect b = getBounds();
+            float padY = Math.min(10f * d, Math.max(4f * d, b.height() * 0.14f));
+            float stretch = scrolling ? 3f * d : Math.min(5f * d, Math.abs(velX) * 0.005f);
             box.set(curX - stretch * 0.5f, b.top + padY, curX + curW + stretch * 0.5f,
-                    Math.max(b.top + padY + 4f * d, b.bottom - padY));
+                    Math.max(b.top + padY + 24f * d, b.bottom - padY));
             float r = box.height() / 2f;
             boolean dark = Themes.isDark();
             boolean drewLive = false;
-            if (!liveFailed && LiveGlass.available() && canvas.isHardwareAccelerated()) {
+            if (!PerformanceMode.isUltraOpt() && !liveFailed && LiveGlass.available() && canvas.isHardwareAccelerated()) {
                 try {
                     if (liveGlass == null) liveGlass = new LiveGlass();
-                    int tint = dark ? 0x5214161D : 0x62F2F4F8;
+                    int tint = dark ? 0x4814161D : 0x56161822;
                     int save = canvas.save();
                     canvas.translate(box.left, box.top);
                     drewLive = liveGlass.draw(canvas, strip, box.left, box.top, box.width(), box.height(), r, r, tint, true);
@@ -1132,18 +1160,18 @@ final class Md3 {
             }
             if (!drewLive) {
                 fill.setStyle(Paint.Style.FILL);
-                fill.setColor(dark ? 0x9E1C1E26 : 0xB8F0F2F7);
+                fill.setColor(0x8A1A1D28);
                 canvas.drawRoundRect(box, r, r, fill);
             }
-            rim.setStrokeWidth(Math.max(1f, d * 0.85f));
+            // Specular highlight rim (Liquid Glass border)
+            rim.setStrokeWidth(Math.max(1f, d * 0.9f));
             if (rimShader == null || shaderDark != dark || Math.abs(box.left - shaderL) > 0.5f
                     || Math.abs(box.right - shaderR) > 0.5f || Math.abs(box.top - shaderT) > 0.5f
                     || Math.abs(box.bottom - shaderB) > 0.5f) {
                 shaderL = box.left; shaderT = box.top; shaderR = box.right; shaderB = box.bottom;
                 shaderDark = dark;
                 rimShader = new android.graphics.LinearGradient(box.left, box.top, box.right, box.bottom,
-                        dark ? new int[]{0x96FFFFFF, 0x1AFFFFFF, 0x55FFFFFF}
-                             : new int[]{0xBAFFFFFF, 0x26000000, 0x52FFFFFF},
+                        new int[]{0xB8FFFFFF, 0x24FFFFFF, 0x6EFFFFFF},
                         null, android.graphics.Shader.TileMode.CLAMP);
             }
             rim.setShader(rimShader);

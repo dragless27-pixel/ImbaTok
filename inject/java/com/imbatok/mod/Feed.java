@@ -153,12 +153,20 @@ public final class Feed {
     }
     private static boolean isLiveItem(Object item, Object post) {
         if (post instanceof Aweme && isLive((Aweme) post)) return true;
-        if (item == null || item instanceof Aweme) return false;
+        if (item == null) return false;
         try {
+            if (Boolean.TRUE.equals(NativeRead.get(item, "isLive"))) return true;
             if (NativeRead.get(item, "getLiveRoom") != null) return true;
             if (NativeRead.get(item, "getRoomFeedCellStruct") != null) return true;
             if (NativeRead.get(item, "getLiveCard") != null) return true;
-            if (Boolean.TRUE.equals(NativeRead.get(item, "isLive"))) return true;
+            if (NativeRead.get(item, "getSearchLiveList") != null) return true;
+            if (NativeRead.get(item, "getLiveList") != null) return true;
+            Object dyn = NativeRead.get(item, "getDynamicPatch");
+            if (dyn != null) {
+                String schema = NativeRead.string(NativeRead.get(dyn, "getSchema"));
+                String rtype = schema == null ? "" : schema.toLowerCase(java.util.Locale.ROOT);
+                if (rtype.contains("live_card") || rtype.contains("live_room") || rtype.contains("popular_live")) return true;
+            }
         } catch (Throwable ignored) {
         }
         return false;
@@ -170,9 +178,29 @@ public final class Feed {
         if (target instanceof Aweme && mine((Aweme) target)) return false;
         if (socialRepost(target)) return false;
         if (suggestion(target)) return true;
+        if (target instanceof Aweme) {
+            Aweme aw = (Aweme) target;
+            try {
+                int atype = aw.getAwemeType();
+                if ((atype == 150 || atype == 151 || atype == 160) && NativeRead.get(aw, "getVideo") == null) return true;
+                if (NativeRead.get(aw, "getRecommendUsers") != null || NativeRead.get(aw, "getCardInsertInfo") != null) return true;
+            } catch (Throwable ignored) {}
+        }
         if (item != null && item != target) {
             if (NativeRead.number(NativeRead.get(item, "getRecommendCardType")) > 0) return true;
             if (NativeRead.get(item, "getRecommendUsers") != null) return true;
+            if (NativeRead.number(NativeRead.get(item, "getRecType")) > 0) return true;
+            if (NativeRead.number(NativeRead.get(item, "getCardInsertType")) > 0) return true;
+            try {
+                Object dyn = NativeRead.get(item, "getDynamicPatch");
+                if (dyn != null) {
+                    String schema = NativeRead.string(NativeRead.get(dyn, "getSchema"));
+                    String rtype = schema == null ? "" : schema.toLowerCase(java.util.Locale.ROOT);
+                    if (rtype.contains("recommend_user") || rtype.contains("may_like") || rtype.contains("suggested_account") || rtype.contains("maf_")) {
+                        return true;
+                    }
+                }
+            } catch (Throwable ignored) {}
         }
         return NativeRead.get(target, "getRecommendUsers") != null && !(target instanceof Aweme);
     }

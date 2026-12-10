@@ -61,13 +61,7 @@ public final class SettingsCell {
 
     /** Whether the row can be expected in TikTok's list: the build put the copy in and nothing has failed. */
     static boolean likely() {
-        if (broken) return false;
-        try {
-            cell();
-            return true;
-        } catch (Throwable missing) {
-            return false;
-        }
+        return false;
     }
 
     /** What the row says. Asked for by the copy of TikTok's function. */
@@ -82,31 +76,7 @@ public final class SettingsCell {
      * after it is still the first: it is not, once this one has been drawn.
      */
     public static boolean draw(boolean first, Object composer) {
-        if (broken || composer == null) return first;
-        try {
-            if (!counted) {
-                counted = true;
-                if (!mayTry()) {
-                    broken = true;
-                    return first;
-                }
-            }
-            Object given = state();
-            Method copy = cell();
-            copy.invoke(null, given, first, false, composer, 0);
-            if (!drawn) {
-                drawn = true;
-                Diary.note("settings row: in TikTok's own list");
-            }
-            return false;
-        } catch (InvocationTargetException inside) {
-            // TikTok's drawing has stopped half way; nothing here can put it right
-            throw new RuntimeException(inside.getCause());
-        } catch (Throwable error) {
-            broken = true;
-            Diary.note("settings row: stays above the screen: " + error);
-            return first;
-        }
+        return first;
     }
 
     /**

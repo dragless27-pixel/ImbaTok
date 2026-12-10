@@ -75,9 +75,8 @@ public final class FeedRail {
     private static long idled;
     static void icons(){
         long now=android.os.SystemClock.uptimeMillis();
-        // with the round icons off there is nothing to swap; it is looked at
-        // twice a second all the same, so that turning them off puts TikTok's back
-        if(!Md3.isOn(Md3.KEY_ICONS)){if(now-idled<500L)return;idled=now;}
+        // Keep checking twice a second if both MD3 icons and RailStyle are default so restoring defaults works.
+        if(!Md3.isOn(Md3.KEY_ICONS) && RailStyle.isDefault()){if(now-idled<500L)return;idled=now;}
         if(now-listed>500L){
             listed=now;
             synchronized(slots){
@@ -87,7 +86,7 @@ public final class FeedRail {
             }
         }
         View[] views=seen;int[] which=kinds;
-        for(int i=0;i<views.length&&i<which.length;i++)Md3.icons(views[i],which[i]);
+        for(int i=0;i<views.length&&i<which.length;i++){Md3.icons(views[i],which[i]);RailStyle.tick(views[i],which[i]);}
     }
     /** Every button the mod has been handed, in no order. */
     static java.util.List<View> views(){synchronized(slots){return new java.util.ArrayList<View>(slots.keySet());}}

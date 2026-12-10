@@ -1,5 +1,6 @@
 package com.imbatok.mod;
 
+import java.lang.ref.WeakReference;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -223,66 +224,495 @@ public final class RailStyle {
         setAlphaPct(75);
     }
 
+    private static final int ORIG_BG_TAG = 0x4D617271;
+    private static final int FOLLOW_TAG = 0x4D617272;
+    private static final int DISC_TAG = 0x4D617273;
+    private static final int BOUNCE_TAG = 0x4D617274;
+    private static final int PREV_LIKED_TAG = 0x4D617275;
+    private static final java.util.WeakHashMap<Class<?>, java.lang.reflect.Method> LOTTIE_PROGRESS =
+            new java.util.WeakHashMap<Class<?>, java.lang.reflect.Method>();
+
+    static boolean isDefault() {
+        return "none".equals(shape())
+                && "tiktok".equals(likeIcon())
+                && "circle".equals(discShape())
+                && discSpin()
+                && "circle".equals(followShape());
+    }
+
     /** Apply container shape & custom like icon to a native FeedRail slot. */
     static void dress(View slot, int kind) {
         if (slot == null) return;
+        tick(slot, kind);
+    }
+
+    /** Called before frame and on bind: maintains containers, contrast, custom like glyph, and music disc. */
+    static void tick(View slot, int kind) {
+        if (slot == null || !slot.isAttachedToWindow()) return;
+        float d = slot.getResources().getDisplayMetrics().density;
+        ImageView icon = findIconView(slot, d, 0);
+        View host = chooseHost(slot, icon, d);
+
         String sh = shape();
         if ("none".equals(sh)) {
-            if (slot.getBackground() instanceof ExpressiveContainer) {
-                slot.setBackground(null);
+            if (host != null && host.getBackground() instanceof ExpressiveContainer) {
+                Object prev = host.getTag(ORIG_BG_TAG);
+                host.setBackground(prev instanceof Drawable ? (Drawable) prev : null);
+                host.setTag(ORIG_BG_TAG, null);
+            }
+            if (slot != host && slot.getBackground() instanceof ExpressiveContainer) {
+                Object prev = slot.getTag(ORIG_BG_TAG);
+                slot.setBackground(prev instanceof Drawable ? (Drawable) prev : null);
+                slot.setTag(ORIG_BG_TAG, null);
+            }
+        } else if (host != null) {
+            if (slot != host && slot.getBackground() instanceof ExpressiveContainer) {
+                Object prev = slot.getTag(ORIG_BG_TAG);
+                slot.setBackground(prev instanceof Drawable ? (Drawable) prev : null);
+                slot.setTag(ORIG_BG_TAG, null);
+            }
+            host.setWillNotDraw(false);
+            Drawable bg = host.getBackground();
+            if (!(bg instanceof ExpressiveContainer)) {
+                host.setTag(ORIG_BG_TAG, bg);
+                host.setBackground(new ExpressiveContainer(host, icon));
+            } else {
+                ((ExpressiveContainer) bg).bindIcon(icon);
+                bg.invalidateSelf();
+            }
+        }
+
+        // Custom Like icon (kind == 0) + auto-contrast tinting on all buttons
+        if (kind == 0 && icon != null) {
+            applyCustomLike(slot, icon);
+        } else if (icon != null) {
+            applyAutoContrast(icon, kind, sh);
+        }
+
+        if (kind == 3) {
+            dressDiscFromSlot(slot);
+        }
+    }
+
+    /** Locate the primary action icon inside a FeedRail slot (digg, comment, fav, share). */
+    private static ImageView findIconView(View view, float d, int depth) {
+        if (view == null || depth > 5 || view.getVisibility() != View.VISIBLE) return null;
+        if (view instanceof ImageView) {
+            int w = view.getWidth(), h = view.getHeight();
+            if (w == 0 || (w >= 16f * d && w <= 72f * d && h >= 16f * d && h <= 72f * d)) {
+                return (ImageView) view;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) view;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ImageView found = findIconView(g.getChildAt(i), d, depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /** Pick the compact wrapper View that holds the icon, never an oversized full-row parent. */
+    private static View chooseHost(View slot, ImageView icon, float d) {
+        if (slot.getWidth() > 0 && slot.getWidth() <= 96f * d) return slot;
+        if (icon != null) {
+            android.view.ViewParent p = icon.getParent();
+            View best = icon;
+            for (int i = 0; i < 4 && p instanceof View && p != slot; i++) {
+                View v = (View) p;
+                if (v.getWidth() > 0 && v.getWidth() <= 84f * d && v.getHeight() > 0 && v.getHeight() <= 92f * d) {
+                    best = v;
+                }
+                p = v.getParent();
+            }
+            if (best.getWidth() > 0 && best.getWidth() <= 96f * d) return best;
+        }
+        return slot;
+    }
+
+    private static boolean darkInkOnContainer() {
+        if ("none".equals(shape())) return false;
+        if (bgMode() != BG_MATERIAL_YOU) return false;
+        if (alphaPct() < 40) return false;
+        return NavBar.bright(Accent.colour() | 0xFF000000) >= 0.56f;
+    }
+
+    private static void applyAutoContrast(ImageView icon, int kind, String sh) {
+        if (icon == null) return;
+        // Preserve active bookmark/favorite gold tint
+        if (kind == 2 && (icon.isSelected() || icon.isActivated())) {
+            if (icon.getTag(BOUNCE_TAG) != null) {
+                icon.clearColorFilter();
+                icon.setTag(BOUNCE_TAG, null);
             }
             return;
         }
-        Drawable bg = slot.getBackground();
-        if (!(bg instanceof ExpressiveContainer)) {
-            slot.setBackground(new ExpressiveContainer(slot));
+        boolean darkInk = darkInkOnContainer();
+        if (darkInk) {
+            icon.setColorFilter(0xFF14151B, android.graphics.PorterDuff.Mode.SRC_IN);
+            icon.setTag(BOUNCE_TAG, Boolean.TRUE);
+        } else if (Boolean.TRUE.equals(icon.getTag(BOUNCE_TAG))) {
+            icon.clearColorFilter();
+            icon.setTag(BOUNCE_TAG, null);
+        }
+    }
+
+    private static void applyCustomLike(View slot, ImageView icon) {
+        String style = likeIcon();
+        Drawable shown = icon.getDrawable();
+        if ("tiktok".equals(style)) {
+            if (icon.getForeground() instanceof CustomLikeDrawable) {
+                icon.setForeground(null);
+                icon.setImageAlpha(255);
+                if (shown != null) shown.setAlpha(255);
+            }
+            applyAutoContrast(icon, 0, shape());
+            return;
+        }
+        boolean liked = detectLiked(slot, icon, shown);
+        Object prev = icon.getTag(PREV_LIKED_TAG);
+        if (prev instanceof Boolean && ((Boolean) prev) != liked) {
+            icon.animate().cancel();
+            icon.setScaleX(0.76f);
+            icon.setScaleY(0.76f);
+            icon.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                    .setInterpolator(new OvershootInterpolator(2.2f)).start();
+        }
+        icon.setTag(PREV_LIKED_TAG, Boolean.valueOf(liked));
+
+        int inactiveColor = darkInkOnContainer() ? 0xFF14151B : 0xFFFFFFFF;
+        int activeColor = LikeColors.colour();
+        if (darkInkOnContainer() && NavBar.bright(activeColor | 0xFF000000) >= 0.62f) {
+            activeColor = Expressive.mix(activeColor, 0xFF14151B, 0.38f);
+        }
+
+        icon.setImageAlpha(0);
+        if (shown != null && shown.getAlpha() != 0) shown.setAlpha(0);
+        Drawable fg = icon.getForeground();
+        if (fg instanceof CustomLikeDrawable) {
+            ((CustomLikeDrawable) fg).update(style, liked, activeColor, inactiveColor);
+        } else {
+            icon.setForeground(new CustomLikeDrawable(style, liked, activeColor, inactiveColor, icon));
+        }
+    }
+
+    private static boolean detectLiked(View slot, ImageView icon, Drawable shown) {
+        if (icon.isSelected() || icon.isActivated() || slot.isSelected() || slot.isActivated()) return true;
+        CharSequence cd = icon.getContentDescription();
+        if (cd == null) cd = slot.getContentDescription();
+        if (cd != null) {
+            String s = cd.toString().toLowerCase(java.util.Locale.ROOT);
+            if (s.contains("unlike") || s.contains("liked") || s.contains("cancel like")
+                    || s.contains("убрать лайк") || s.contains("отменить") || s.contains("скасувати")) {
+                return true;
+            }
+        }
+        if (shown != null) {
+            String cname = shown.getClass().getName();
+            if (cname.contains("Lottie")) {
+                try {
+                    Class<?> cls = shown.getClass();
+                    java.lang.reflect.Method m;
+                    synchronized (LOTTIE_PROGRESS) {
+                        m = LOTTIE_PROGRESS.get(cls);
+                        if (m == null && !LOTTIE_PROGRESS.containsKey(cls)) {
+                            try { m = cls.getMethod("getProgress"); } catch (Throwable ignored) {}
+                            LOTTIE_PROGRESS.put(cls, m);
+                        }
+                    }
+                    if (m != null) {
+                        Object p = m.invoke(shown);
+                        if (p instanceof Number && ((Number) p).floatValue() > 0.35f) return true;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            if (shown.getColorFilter() != null) return true;
+        }
+        return false;
+    }
+
+    /** Expressive follow '+' / checkmark badge styling on FeedAvatarDefaultAssem. */
+    static void dressAvatar(Object component) {
+        if (component == null) return;
+        try {
+            Object content = component.getClass().getMethod("getContentView").invoke(component);
+            if (!(content instanceof View)) return;
+            View root = (View) content;
+            float d = root.getResources().getDisplayMetrics().density;
+            if (root.getWidth() == 0) {
+                root.post(() -> dressAvatarView(root, d));
+            } else {
+                dressAvatarView(root, d);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void dressAvatarView(View root, float d) {
+        String fShape = followShape();
+        if ("circle".equals(fShape) && "none".equals(shape())) return;
+        View badge = findFollowBadge(root, root, d, 0);
+        if (badge == null) return;
+        badge.setWillNotDraw(false);
+        Drawable bg = badge.getBackground();
+        if (!(bg instanceof FollowBadgeDrawable)) {
+            badge.setBackground(new FollowBadgeDrawable());
         } else {
             bg.invalidateSelf();
         }
     }
 
-    /** Expressive M3 / Liquid Glass container drawable for feed rail buttons. */
-    static final class ExpressiveContainer extends Drawable {
-        private final View host;
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-        private final RectF box = new RectF();
+    private static View findFollowBadge(View root, View v, float d, int depth) {
+        if (v == null || depth > 5 || v.getVisibility() != View.VISIBLE) return null;
+        if (v != root) {
+            int w = v.getWidth(), h = v.getHeight();
+            if (w >= 16f * d && w <= 32f * d && h >= 16f * d && h <= 32f * d) {
+                int[] ra = new int[2], va = new int[2];
+                root.getLocationInWindow(ra);
+                v.getLocationInWindow(va);
+                if (va[1] - ra[1] >= root.getHeight() * 0.45f) return v;
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View found = findFollowBadge(root, g.getChildAt(i), d, depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
 
-        ExpressiveContainer(View host) {
-            this.host = host;
-            stroke.setStyle(Paint.Style.STROKE);
+    /** Style music disc frame & spin toggle near the right rail. */
+    private static void dressDiscFromSlot(View slot) {
+        View p = slot;
+        for (int i = 0; i < 4 && p != null && p.getParent() instanceof View; i++) {
+            p = (View) p.getParent();
+            String n = Names.of(p);
+            if ("lje".equals(n) || i == 2) break;
+        }
+        if (!(p instanceof ViewGroup)) return;
+        View disc = findMusicDisc((ViewGroup) p, 0);
+        if (disc == null) return;
+        if (!discSpin()) {
+            disc.clearAnimation();
+            disc.setRotation(0f);
+            if (disc instanceof ViewGroup) {
+                ViewGroup dg = (ViewGroup) disc;
+                for (int i = 0; i < dg.getChildCount(); i++) {
+                    View ch = dg.getChildAt(i);
+                    ch.clearAnimation();
+                    ch.setRotation(0f);
+                }
+            }
+        }
+        String dShape = discShape();
+        if ("circle".equals(dShape)) {
+            if (disc.getForeground() instanceof DiscFrameDrawable) disc.setForeground(null);
+            return;
+        }
+        Drawable fg = disc.getForeground();
+        if (!(fg instanceof DiscFrameDrawable)) {
+            disc.setForeground(new DiscFrameDrawable());
+        } else {
+            fg.invalidateSelf();
+        }
+    }
+
+    private static View findMusicDisc(View view, int depth) {
+        if (view == null || depth > 5) return null;
+        String n = Names.of(view);
+        if ("pnv".equals(n) || "videomusiccoverblock".equals(n)) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) view;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View found = findMusicDisc(g.getChildAt(i), depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /** Custom live-feed Like icon drawable rendered in foreground over hidden TikTok heart. */
+    static final class CustomLikeDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final WeakReference<ImageView> host;
+        private String style;
+        private boolean active;
+        private int activeColor;
+        private int inactiveColor;
+
+        CustomLikeDrawable(String style, boolean active, int activeColor, int inactiveColor, ImageView host) {
+            this.style = style;
+            this.active = active;
+            this.activeColor = activeColor;
+            this.inactiveColor = inactiveColor;
+            this.host = new WeakReference<>(host);
+        }
+
+        void update(String style, boolean active, int activeColor, int inactiveColor) {
+            if (!style.equals(this.style) || this.active != active
+                    || this.activeColor != activeColor || this.inactiveColor != inactiveColor) {
+                this.style = style;
+                this.active = active;
+                this.activeColor = activeColor;
+                this.inactiveColor = inactiveColor;
+                invalidateSelf();
+            }
         }
 
         @Override
         public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            ImageView v = host.get();
+            int pL = v == null ? 0 : v.getPaddingLeft();
+            int pT = v == null ? 0 : v.getPaddingTop();
+            int pR = v == null ? 0 : v.getPaddingRight();
+            int pB = v == null ? 0 : v.getPaddingBottom();
+            float w = Math.max(1f, b.width() - pL - pR);
+            float h = Math.max(1f, b.height() - pT - pB);
+            float cx = b.left + pL + w / 2f;
+            float cy = b.top + pT + h / 2f;
+            float r = Math.min(w, h) * 0.44f;
+            paint.setColor(active ? activeColor : inactiveColor);
+            drawLikeGlyph(canvas, style, cx, cy, r, active, activeColor, inactiveColor, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter colorFilter) { paint.setColorFilter(colorFilter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    static final class FollowBadgeDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            float cx = b.centerX(), cy = b.centerY();
+            float r = Math.min(b.width(), b.height()) * 0.5f;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Accent.colour());
+            path.reset();
+            AvatarShape.addNamedShape(path, followShape(), cx, cy, r);
+            canvas.drawPath(path, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter colorFilter) { paint.setColorFilter(colorFilter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    static final class DiscFrameDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            float d = b.width() / 48f;
+            float cx = b.centerX(), cy = b.centerY();
+            float r = Math.min(b.width(), b.height()) * 0.48f;
+            String ds = discShape();
+            paint.setStyle(Paint.Style.STROKE);
+            if ("vinyl".equals(ds)) {
+                paint.setColor(0xD8161820);
+                paint.setStrokeWidth(Math.max(2f, 5f * d));
+                canvas.drawCircle(cx, cy, r * 0.86f, paint);
+                paint.setColor(0x55FFFFFF);
+                paint.setStrokeWidth(Math.max(0.8f, 1.1f * d));
+                canvas.drawCircle(cx, cy, r * 0.96f, paint);
+                canvas.drawCircle(cx, cy, r * 0.72f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Accent.colour());
+                canvas.drawCircle(cx, cy, r * 0.22f, paint);
+            } else {
+                paint.setColor((Accent.colour() & 0x00FFFFFF) | 0xCC000000);
+                paint.setStrokeWidth(Math.max(1.5f, 2.2f * d));
+                path.reset();
+                AvatarShape.addNamedShape(path, ds, cx, cy, r);
+                canvas.drawPath(path, paint);
+            }
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter colorFilter) { paint.setColorFilter(colorFilter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Expressive M3 / Liquid Glass container drawable for feed rail buttons. */
+    static final class ExpressiveContainer extends Drawable {
+        private final WeakReference<View> host;
+        private WeakReference<ImageView> iconRef;
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final RectF box = new RectF();
+        private android.graphics.LinearGradient rimGrad;
+        private float lastCx = -1, lastCy = -1, lastR = -1;
+
+        ExpressiveContainer(View host, ImageView icon) {
+            this.host = new WeakReference<>(host);
+            this.iconRef = new WeakReference<>(icon);
+            stroke.setStyle(Paint.Style.STROKE);
+        }
+
+        void bindIcon(ImageView icon) {
+            if (icon != null) this.iconRef = new WeakReference<>(icon);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            View hView = host.get();
+            if (hView == null) return;
             String sh = shape();
             if ("none".equals(sh)) return;
             Rect b = getBounds();
             if (b.isEmpty()) return;
-            float d = host.getResources().getDisplayMetrics().density;
+            float d = hView.getResources().getDisplayMetrics().density;
+            if (b.width() > 110f * d) return;
             float scale = scalePct() / 100f;
-            float size = Math.min(b.width(), Math.max(42f * d, b.width())) * 0.86f * scale;
+            float size = Math.min(48f * d, Math.max(36f * d, Math.min(b.width(), 44f * d))) * scale;
             float cx = b.centerX();
-            float cy = b.top + Math.min(b.height() * 0.42f, 24f * d);
+            float cy = b.top + Math.min(b.height() * 0.42f, 23f * d);
+            ImageView iv = iconRef == null ? null : iconRef.get();
+            if (iv != null && iv.isAttachedToWindow() && iv.getWidth() > 0 && iv.getHeight() > 0) {
+                float icx = iv.getWidth() / 2f;
+                float icy = iv.getHeight() / 2f;
+                View cur = iv;
+                for (int step = 0; step < 5 && cur != null && cur != hView; step++) {
+                    icx += cur.getLeft() + cur.getTranslationX();
+                    icy += cur.getTop() + cur.getTranslationY();
+                    android.view.ViewParent par = cur.getParent();
+                    cur = par instanceof View ? (View) par : null;
+                }
+                if (cur == hView) {
+                    cx = icx;
+                    cy = icy;
+                }
+            }
             float r = size / 2f;
 
             int mode = bgMode();
             int alpha = Math.round(alphaPct() * 2.55f);
             int baseColor;
             if (mode == BG_MATERIAL_YOU) {
-                baseColor = (Accent.colour() & 0x00FFFFFF) | (Math.min(220, alpha) << 24);
+                baseColor = (Accent.colour() & 0x00FFFFFF) | (Math.min(232, alpha) << 24);
             } else if (mode == BG_LIQUID_GLASS) {
-                baseColor = (0x1C1E26 & 0x00FFFFFF) | (Math.min(180, alpha) << 24);
+                baseColor = (0x161922 & 0x00FFFFFF) | (Math.min(185, alpha) << 24);
             } else {
-                baseColor = (0x141418 & 0x00FFFFFF) | (Math.min(200, alpha) << 24);
+                baseColor = (0x141418 & 0x00FFFFFF) | (Math.min(205, alpha) << 24);
             }
             fill.setColor(baseColor);
 
             path.reset();
             if ("pill".equals(sh)) {
-                box.set(cx - r * 0.9f, cy - r * 1.15f, cx + r * 0.9f, cy + r * 1.15f);
-                path.addRoundRect(box, r * 0.9f, r * 0.9f, Path.Direction.CW);
+                box.set(cx - r * 0.88f, cy - r * 1.08f, cx + r * 0.88f, cy + r * 1.08f);
+                path.addRoundRect(box, r * 0.88f, r * 0.88f, Path.Direction.CW);
             } else if ("circle".equals(sh)) {
                 path.addCircle(cx, cy, r, Path.Direction.CW);
             } else {
@@ -291,9 +721,15 @@ public final class RailStyle {
             canvas.drawPath(path, fill);
 
             if (mode == BG_LIQUID_GLASS || mode == BG_MATERIAL_YOU) {
-                stroke.setStrokeWidth(Math.max(1f, d * 0.8f));
-                stroke.setShader(new LinearGradient(cx - r, cy - r, cx + r, cy + r,
-                        new int[]{0x90FFFFFF, 0x20FFFFFF}, null, Shader.TileMode.CLAMP));
+                stroke.setStrokeWidth(Math.max(1f, d * 0.9f));
+                if (rimGrad == null || Math.abs(cx - lastCx) > 0.5f || Math.abs(cy - lastCy) > 0.5f || Math.abs(r - lastR) > 0.5f) {
+                    lastCx = cx; lastCy = cy; lastR = r;
+                    rimGrad = new LinearGradient(cx - r, cy - r, cx + r, cy + r,
+                            mode == BG_LIQUID_GLASS ? new int[]{0xAAFFFFFF, 0x1EFFFFFF, 0x66FFFFFF}
+                                    : new int[]{0x77FFFFFF, 0x18FFFFFF},
+                            null, Shader.TileMode.CLAMP);
+                }
+                stroke.setShader(rimGrad);
                 canvas.drawPath(path, stroke);
                 stroke.setShader(null);
             }
@@ -306,11 +742,15 @@ public final class RailStyle {
 
     /** Draw any of the 6 custom Like icons inside (cx, cy, radius). */
     static void drawLikeGlyph(Canvas canvas, String style, float cx, float cy, float r, boolean active, int activeColor, Paint paint) {
+        drawLikeGlyph(canvas, style, cx, cy, r, active, activeColor, 0xFFFFFFFF, paint);
+    }
+
+    static void drawLikeGlyph(Canvas canvas, String style, float cx, float cy, float r, boolean active, int activeColor, int inactiveColor, Paint paint) {
         paint.setStyle(active ? Paint.Style.FILL : Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStrokeWidth(Math.max(1.5f, r * 0.16f));
-        paint.setColor(active ? activeColor : 0xFFFFFFFF);
+        paint.setColor(active ? activeColor : inactiveColor);
 
         Path p = new Path();
         if ("youtube".equals(style)) {
@@ -454,22 +894,25 @@ public final class RailStyle {
                 }
 
                 float gr = 10 * d;
+                int iconInk = darkInkOnContainer() ? 0xFF14151B : 0xFFFFFFFF;
+                int activeLikeInk = darkInkOnContainer() && NavBar.bright(Accent.colour() | 0xFF000000) >= 0.62f
+                        ? Expressive.mix(Accent.colour(), 0xFF14151B, 0.38f) : Accent.colour();
                 if (i == 0) {
                     canvas.save();
                     canvas.scale(likePulse, likePulse, cx, cy);
-                    drawLikeGlyph(canvas, likeIcon(), cx, cy, gr, liked, Accent.colour(), paint);
+                    drawLikeGlyph(canvas, likeIcon(), cx, cy, gr, liked, activeLikeInk, iconInk, paint);
                     canvas.restore();
                 } else if (i == 1) {
                     // Comment bubble
                     paint.setStyle(Paint.Style.STROKE);
                     paint.setStrokeWidth(1.8f * d);
-                    paint.setColor(0xFFFFFFFF);
+                    paint.setColor(iconInk);
                     canvas.drawCircle(cx, cy - 1 * d, gr * 0.78f, paint);
                 } else if (i == 2) {
                     // Bookmark
                     paint.setStyle(Paint.Style.STROKE);
                     paint.setStrokeWidth(1.8f * d);
-                    paint.setColor(0xFFFFFFFF);
+                    paint.setColor(iconInk);
                     canvas.drawRect(cx - gr * 0.5f, cy - gr * 0.7f, cx + gr * 0.5f, cy + gr * 0.7f, paint);
                 } else if (i == 3) {
                     // Follow + / check morph badge
@@ -480,7 +923,7 @@ public final class RailStyle {
                     canvas.drawPath(path, paint);
                     paint.setStyle(Paint.Style.STROKE);
                     paint.setStrokeWidth(2f * d);
-                    paint.setColor(0xFFFFFFFF);
+                    paint.setColor(NavBar.bright(Accent.colour() | 0xFF000000) >= 0.58f ? 0xFF14151B : 0xFFFFFFFF);
                     canvas.save();
                     canvas.rotate(followMorph * 45f, cx, cy);
                     float arm = gr * 0.55f * (1f - followMorph * 0.25f);

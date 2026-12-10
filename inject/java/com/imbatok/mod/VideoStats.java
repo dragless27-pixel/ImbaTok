@@ -49,6 +49,7 @@ final class VideoStats {
      * at most once an hour for each video, sent in batches every few minutes.
      */
     static void report(Object post) {
+        if (Badges.SERVER.length() == 0 || Badges.SERVER.contains("example.com")) return;
         try {
             String aid = NativeRead.aid(post);
             if (aid.length() == 0) return;
@@ -80,6 +81,10 @@ final class VideoStats {
     interface Got { void got(long[][] points); }
 
     static void history(String aid, Got then) {
+        if (Badges.SERVER.length() == 0 || Badges.SERVER.contains("example.com")) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> then.got(new long[0][]));
+            return;
+        }
         Net.away("video-history", () -> {
             long[][] points = new long[0][];
             try {

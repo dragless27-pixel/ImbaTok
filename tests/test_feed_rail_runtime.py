@@ -17,7 +17,7 @@ class FeedRailTest(unittest.TestCase):
    'com/imbatok/mod/AccountAppearance.java':'package com.imbatok.mod;class AccountAppearance{static String uid="111";static android.content.SharedPreferences prefs(android.content.Context c){return c.getSharedPreferences(uid,0);}}',
    'com/imbatok/mod/Diary.java':'package com.imbatok.mod;class Diary{static void note(String s){}}',
    'android/os/SystemClock.java':'package android.os;public class SystemClock{public static long uptimeMillis(){return 100000;}}',
-   'com/imbatok/mod/RailStyle.java':'package com.imbatok.mod;class RailStyle{static void dress(android.view.View v,int k){}}',
+   'com/imbatok/mod/RailStyle.java':'package com.imbatok.mod;class RailStyle{static void dress(android.view.View v,int k){} static boolean isDefault(){return true;} static void tick(android.view.View v,int k){}}',
        'com/imbatok/mod/Md3.java':'package com.imbatok.mod;class Md3{static final String KEY_ICONS="md3_icons";static boolean isOn(String key){return true;}static void rail(android.view.View v,int kind){}static void icons(android.view.View v,int kind){}}',
    'com/imbatok/mod/FeedRail.java':(ROOT/'inject/java/com/imbatok/mod/FeedRail.java').read_text(encoding='utf-8'),
    'com/imbatok/mod/Test.java':'''package com.imbatok.mod;import android.view.View;public class Test{

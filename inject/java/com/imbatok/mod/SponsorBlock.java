@@ -42,15 +42,20 @@ final class SponsorBlock {
     private SponsorBlock() {}
 
     static final String KEY_SKIP = "sb_skip", KEY_MARKS = "sb_marks", KEY_ON = "sb_on", KEY_MOBILE = "sb_mobile";
+    private static volatile Boolean cOn, cSkip, cMarks, cMobile;
 
     /** The whole of it: on unless switched off. */
     static boolean enabled() {
-        return flag(KEY_ON, true);
+        Boolean v = cOn;
+        if (v == null) { v = flag(KEY_ON, true); cOn = v; }
+        return v;
     }
 
     /** Listening on mobile data too, which costs data: off unless switched on. */
     static boolean mobileOn() {
-        return flag(KEY_MOBILE, false);
+        Boolean v = cMobile;
+        if (v == null) { v = flag(KEY_MOBILE, false); cMobile = v; }
+        return v;
     }
 
     private static boolean flag(String key, boolean otherwise) {
@@ -62,22 +67,22 @@ final class SponsorBlock {
     }
 
     static boolean skipOn() {
-        try {
-            return AccountAppearance.prefs(ImbaTok.context()).getBoolean(KEY_SKIP, true);
-        } catch (Throwable ignored) {
-            return true;
-        }
+        Boolean v = cSkip;
+        if (v == null) { v = flag(KEY_SKIP, true); cSkip = v; }
+        return v;
     }
 
     static boolean marksOn() {
-        try {
-            return AccountAppearance.prefs(ImbaTok.context()).getBoolean(KEY_MARKS, true);
-        } catch (Throwable ignored) {
-            return true;
-        }
+        Boolean v = cMarks;
+        if (v == null) { v = flag(KEY_MARKS, true); cMarks = v; }
+        return v;
     }
 
     static void set(String key, boolean on) {
+        if (KEY_ON.equals(key)) cOn = on;
+        else if (KEY_SKIP.equals(key)) cSkip = on;
+        else if (KEY_MARKS.equals(key)) cMarks = on;
+        else if (KEY_MOBILE.equals(key)) cMobile = on;
         try {
             AccountAppearance.prefs(ImbaTok.context()).edit().putBoolean(key, on).apply();
         } catch (Throwable ignored) {
@@ -133,6 +138,7 @@ final class SponsorBlock {
     }
 
     private static void ask(final String aid, boolean again) {
+        if (Badges.SERVER.length() == 0 || Badges.SERVER.contains("example.com")) return;
         synchronized (SponsorBlock.class) {
             if ((!again && known.containsKey(aid)) || !asking.add(aid)) return;
         }

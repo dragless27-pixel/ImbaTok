@@ -68,13 +68,9 @@ final class Local {
         add("Подключить", "Підключити", "Connect");
         add("ImbaCode подключён", "ImbaCode підключено", "ImbaCode is connected");
         add("Его агент пишет и ставит плагины. Нажми, чтобы отключить", "Його агент пише й ставить плагіни. Натисни, щоб вимкнути", "Its agent writes and installs plugins. Tap to disconnect");
-        add("Писать плагины через ИИ", "Писати плагіни через ШІ", "Write plugins with AI");
-        add("Установи ImbaCode и подключи ImbaTok в его настройках. Агент сам напишет плагин и проверит его прямо на телефоне", "Встанови ImbaCode і підключи ImbaTok у його налаштуваннях. Агент сам напише плагін і перевірить його прямо на телефоні", "Install ImbaCode and connect ImbaTok in its settings. The agent writes the plugin and tests it right on the phone");
-        add("ImbaCode не установлен, он есть в ImbaTok Store", "ImbaCode не встановлено, він є в ImbaTok Store", "ImbaCode isn't installed. It's in ImbaTok Store");
         add("Рамки аватарки", "Рамки аватарки", "Avatar frames");
         add("Рамка вокруг аватарки, её видят все с модом", "Рамка навколо аватарки, її бачать усі з модом", "A frame round your avatar, for everyone with the mod");
         add("Точки на экране, чтобы не тошнило в дороге", "Крапки на екрані, щоб не нудило в дорозі", "Dots on the screen so you don't get sick on the road");
-        add("Пока рамок нет. Рамка приходит вместе со значком: золотая за значок поддержавшего.", "Поки рамок немає. Рамка приходить разом зі значком: золота за значок того, хто підтримав.", "No frames yet. A frame comes with a badge: the golden one with the supporter badge.");
         add("Рамка одна: включишь другую, эта снимется. Её видят все, у кого ImbaTok 2.2.1 или новее.", "Рамка одна: увімкнеш іншу, ця зніметься. Її бачать усі, у кого ImbaTok 2.2.1 або новіший.", "One frame at a time: turn on another and this one comes off. Everyone with ImbaTok 2.2.1 or later sees it.");
         add("Сохранять удалённые сообщения", "Зберігати видалені повідомлення", "Keep deleted messages");
         add("Если собеседник удалит сообщение, у тебя оно останется, только станет полупрозрачным. Только те, что успели дойти до телефона.", "Якщо співрозмовник видалить повідомлення, у тебе воно залишиться, тільки стане напівпрозорим. Лише ті, що встигли дійти до телефона.", "If someone deletes a message, you keep it, just see-through. Only those that reached the phone first.");

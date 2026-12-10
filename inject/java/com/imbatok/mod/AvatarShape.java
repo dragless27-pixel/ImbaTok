@@ -454,8 +454,20 @@ public final class AvatarShape {
         }
     }
 
-    /** A shape filled with one colour, for the list it is chosen from. */
+    private static final java.util.LinkedHashMap<String, Bitmap> PICTURE_CACHE =
+            new java.util.LinkedHashMap<String, Bitmap>(32, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Bitmap> e) {
+                    return size() > 64;
+                }
+            };
+
+    /** A shape filled with one colour, for the list it is chosen from (cached to prevent churn on rebuild). */
     static Bitmap picture(String shape, int size, int colour) {
+        String key = shape + ":" + size + ":" + colour;
+        synchronized (PICTURE_CACHE) {
+            Bitmap cached = PICTURE_CACHE.get(key);
+            if (cached != null && !cached.isRecycled()) return cached;
+        }
         int which = 0;
         for (int i = 0; i < ALL.length; i++) if (ALL[i].equals(shape)) which = i;
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -468,6 +480,9 @@ public final class AvatarShape {
         place.postTranslate(size / 2f, size / 2f);
         placed.addPath(unit(which), place);
         canvas.drawPath(placed, paint);
+        synchronized (PICTURE_CACHE) {
+            PICTURE_CACHE.put(key, bitmap);
+        }
         return bitmap;
     }
 

@@ -20,7 +20,7 @@ resources do not resolve rather than that eight thousand shift.
 from __future__ import annotations
 
 import struct
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 RES_TABLE = 0x0002
 RES_STRING_POOL = 0x0001
@@ -30,7 +30,10 @@ RES_TABLE_TYPE_SPEC = 0x0202
 
 TYPE_STRING = 0x03
 UTF8_FLAG = 1 << 8
+ACONFIGURATION_DENSITY = 0x0100
 ACONFIGURATION_VERSION = 0x0400
+DENSITY_XXXHIGH = 640
+DENSITY_ANY = 0xFFFE
 
 
 def _existing_packages(data: bytes) -> Tuple[Set[int], Set[str]]:
@@ -126,8 +129,9 @@ def _package_adaptive(package_id: int, keys: List[str], legacy: List[int],
                       adaptive: List[int], package_name: str = "imbatok") -> bytes:
     type_pool = _pool(["mipmap"])
     key_pool = _pool(keys)
-    body = type_pool + key_pool + _spec(len(keys), flags=ACONFIGURATION_VERSION)
-    body += _type(len(keys), legacy) + _type(len(keys), adaptive, sdk=26)
+    body = type_pool + key_pool + _spec(len(keys), flags=ACONFIGURATION_VERSION | ACONFIGURATION_DENSITY, type_id=1)
+    body += _type(len(keys), legacy, type_id=1, density=DENSITY_XXXHIGH)
+    body += _type(len(keys), adaptive, type_id=1, density=DENSITY_ANY, sdk=26)
     header_size = 288
     head = bytearray(header_size)
     struct.pack_into("<HHI", head, 0, RES_TABLE_PACKAGE, header_size,
@@ -138,6 +142,71 @@ def _package_adaptive(package_id: int, keys: List[str], legacy: List[int],
     struct.pack_into("<4I", head, 268,
                      header_size, 1, header_size + len(type_pool), len(keys))
     return bytes(head) + body
+
+
+def add_adaptive_package(data: bytes, package_id: int,
+                         layer_entries: List[tuple],
+                         adaptive_entries: List[tuple],
+                         package_name: str = "imbatok") -> bytes:
+    """Add drawable layers (0xPP01xxxx) and adaptive mipmaps (0xPP02xxxx) in ONE package.
+
+    Matching Android 17 aapt2 layout byte-for-byte ensures System Launcher resolves
+    <adaptive-icon> layer references inside the same package without cross-package
+    dynamic reference failures, and selects anydpi-v26 XML cleanly over legacy PNGs.
+    """
+    kind, header, _size = struct.unpack_from("<HHI", data, 0)
+    if kind != RES_TABLE or not layer_entries or not adaptive_entries:
+        raise ValueError("not a resource table or missing entries")
+    existing_ids, existing_names = _existing_packages(data)
+    if package_id in existing_ids:
+        raise ValueError("duplicate package id 0x%02X in resources.arsc" % package_id)
+    if package_name in existing_names:
+        raise ValueError("duplicate package name %r in resources.arsc" % package_name)
+    package_count = struct.unpack_from("<I", data, 8)[0]
+
+    layer_paths = [p for _n, p in layer_entries]
+    legacy_paths = [r[1] for r in adaptive_entries]
+    xml_paths = [r[2] for r in adaptive_entries]
+    all_paths = layer_paths + legacy_paths + xml_paths
+    grown, first = _append_strings(data, header, all_paths)
+
+    nl = len(layer_entries)
+    na = len(adaptive_entries)
+    layer_str_idxs = list(range(first, first + nl))
+    legacy_str_idxs = list(range(first + nl, first + nl + na))
+    xml_str_idxs = list(range(first + nl + na, first + nl + 2 * na))
+
+    all_keys = [n for n, _p in layer_entries] + [r[0] for r in adaptive_entries]
+    type_pool = _pool(["drawable", "mipmap"])
+    key_pool = _pool(all_keys)
+
+    body = type_pool + key_pool
+    # Type 1: drawable (xxxhdpi layers)
+    body += _spec(nl, flags=ACONFIGURATION_DENSITY, type_id=1)
+    body += _type(nl, layer_str_idxs, type_id=1,
+                  key_indexes=list(range(nl)), density=DENSITY_XXXHIGH, sdk=0)
+    # Type 2: mipmap (xxxhdpi legacy PNG fallback + anydpi-v26 adaptive XML)
+    mipmap_keys = list(range(nl, nl + na))
+    body += _spec(na, flags=ACONFIGURATION_VERSION | ACONFIGURATION_DENSITY, type_id=2)
+    body += _type(na, legacy_str_idxs, type_id=2,
+                  key_indexes=mipmap_keys, density=DENSITY_XXXHIGH, sdk=0)
+    body += _type(na, xml_str_idxs, type_id=2,
+                  key_indexes=mipmap_keys, density=DENSITY_ANY, sdk=26)
+
+    header_size = 288
+    head = bytearray(header_size)
+    struct.pack_into("<HHI", head, 0, RES_TABLE_PACKAGE, header_size, header_size + len(body))
+    struct.pack_into("<I", head, 8, package_id)
+    enc_name = package_name.encode("utf-16-le")
+    head[12:12 + len(enc_name)] = enc_name
+    struct.pack_into("<4I", head, 268,
+                     header_size, 2, header_size + len(type_pool), len(all_keys))
+
+    out = bytearray(grown)
+    out.extend(bytes(head) + body)
+    struct.pack_into("<I", out, 8, package_count + 1)
+    struct.pack_into("<I", out, 4, len(out))
+    return bytes(out)
 
 
 def _append_strings(data: bytes, pool_at: int, strings: List[str]):
@@ -249,27 +318,33 @@ def _pool(strings: List[str]) -> bytes:
     return bytes(head) + bytes(offsets) + bytes(body)
 
 
-def _spec(count: int, flags: int = 0) -> bytes:
+def _spec(count: int, flags: int = 0, type_id: int = 1) -> bytes:
     header_size = 16
     size = header_size + 4 * count
     out = bytearray(size)
     struct.pack_into("<HHI", out, 0, RES_TABLE_TYPE_SPEC, header_size, size)
-    out[8] = 1          # type id
+    out[8] = type_id
     struct.pack_into("<I", out, 12, count)
     for i in range(count):
         struct.pack_into("<I", out, header_size + 4 * i, flags)
     return bytes(out)
 
 
-def _type(count: int, string_indexes: List[int], sdk: int = 0) -> bytes:
-    """One configuration -- the default one -- holding every entry."""
+def _type(count: int, string_indexes: List[int], sdk: int = 0,
+          type_id: int = 1, key_indexes: Optional[List[int]] = None,
+          density: int = 0) -> bytes:
+    """One ResTable_type chunk matching Android aapt2 ResTable_config byte offsets."""
     config = bytearray(64)
     struct.pack_into("<I", config, 0, 64)
-    struct.pack_into("<H", config, 24, sdk)
+    if density:
+        struct.pack_into("<H", config, 14, density)
+    if sdk:
+        struct.pack_into("<H", config, 24, sdk)
 
     entries = bytearray()
     offsets = bytearray()
-    for key_idx, index in enumerate(string_indexes):
+    for pos, index in enumerate(string_indexes):
+        key_idx = key_indexes[pos] if key_indexes is not None else pos
         offsets.extend(struct.pack("<I", len(entries)))
         entries.extend(struct.pack("<HHI", 8, 0, key_idx))   # size, flags, key
         entries.extend(struct.pack("<HBBI", 8, 0, TYPE_STRING, index))
@@ -280,7 +355,7 @@ def _type(count: int, string_indexes: List[int], sdk: int = 0) -> bytes:
 
     out = bytearray(header_size)
     struct.pack_into("<HHI", out, 0, RES_TABLE_TYPE, header_size, size)
-    out[8] = 1          # type id
+    out[8] = type_id
     struct.pack_into("<II", out, 12, count, entries_start)
     out[20:20 + len(config)] = config
     return bytes(out) + bytes(offsets) + bytes(entries)

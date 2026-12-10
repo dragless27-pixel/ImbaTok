@@ -70,7 +70,15 @@ class Icon:
     def _replace_png(self, path: str, layer: Optional[str]) -> None:
         width, height = png.size_of(self.apk.read(path))
         size = max(width, height)
-        if layer is None and self.raster is not None and None in self.raster:
+        if layer is not None and self.raster is not None and layer in self.raster:
+            from PIL import Image
+            import io as _io
+            with Image.open(_io.BytesIO(self.raster[layer])) as im:
+                out_im = im.convert("RGBA").resize((size, size), Image.LANCZOS)
+                buf = _io.BytesIO()
+                out_im.save(buf, "PNG", optimize=True)
+                self.apk.replace(path, buf.getvalue())
+        elif layer is None and self.raster is not None and None in self.raster:
             from PIL import Image, ImageDraw
             import io as _io
             with Image.open(_io.BytesIO(self.raster[None])) as im:
@@ -129,7 +137,9 @@ class Icon:
 
     def _replace_adaptive(self, path: str, axml: Axml) -> None:
         self.log.append("  %s: adaptive icon, following its layers" % path)
-        for layer in ("background", "foreground"):
+        for layer in ("background", "foreground", "monochrome"):
+            if layer == "monochrome" and (self.raster is None or "monochrome" not in self.raster):
+                continue
             for node in axml.elements(layer):
                 attr = axml.attr(node, "drawable")
                 if attr is None:

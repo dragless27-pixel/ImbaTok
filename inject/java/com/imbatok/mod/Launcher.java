@@ -47,13 +47,12 @@ public final class Launcher {
     }
 
     static void settle(Context context) {
-        // Migrate any old removed icon key back to default cleanly
+        // Migrate removed keys ("classic", legacy keys) cleanly back to DEFAULT
         try {
             SharedPreferences prefs = context.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE);
             String cur = prefs.getString(KEY, DEFAULT);
             if (!DEFAULT.equals(cur) && indexOf(cur) < 0) {
-                prefs.edit().putString(KEY, DEFAULT).apply();
-                cachedChosen = DEFAULT;
+                choose(context, DEFAULT);
             }
         } catch (Throwable ignored) { }
     }

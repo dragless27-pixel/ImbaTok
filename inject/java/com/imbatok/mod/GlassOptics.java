@@ -17,15 +17,15 @@ final class GlassOptics {
 
     void draw(Canvas canvas, View view, RectF bounds, float top, float bottom, int colour, float press) {
         float density = view.getResources().getDisplayMetrics().density;
+        // Detect brightness from the actual underlying surface color, not a stale global theme flag.
+        boolean dark = NavBar.bright(colour | 0xFF000000) < 0.5f;
         if (Color.alpha(colour) < 255) {
-            // taken again when TikTok's theme turns: a card colour kept from the other theme
-            // painted a light screen's glass dark
-            boolean dark = Themes.isDark();
             if (surfaceColour == null || surfaceDark != dark) { surfaceColour = Skin.remembered(view.getContext()).card; surfaceDark = dark; }
             float alpha = Color.alpha(colour) / 255f;
             colour = Color.rgb(Math.round(Color.red(colour)*alpha+Color.red(surfaceColour)*(1-alpha)),
                     Math.round(Color.green(colour)*alpha+Color.green(surfaceColour)*(1-alpha)),
                     Math.round(Color.blue(colour)*alpha+Color.blue(surfaceColour)*(1-alpha)));
+            dark = NavBar.bright(colour | 0xFF000000) < 0.5f;
         }
         int save = canvas.save();
         canvas.translate(bounds.left,bounds.top);
@@ -38,24 +38,20 @@ final class GlassOptics {
             boolean now_ = false;
             try { now_ = LiveGlass.worthIt(view, bounds.left, bounds.top, local.width(), local.height()); }
             catch (Throwable ignored) { }
-            // live once is live until it has been plain for a while: one look that missed the
-            // video used to drop the glass to a tint and back (the top bar "fought for its life")
             if (now_) { worth = true; misses = 0; }
             else if (++misses >= 6) worth = false;
         }
         if (!PerformanceMode.isUltraOpt() && worth && LiveGlass.available() && canvas.isHardwareAccelerated() && !failed) {
             try {
                 if (live == null) live = new LiveGlass();
-                boolean dark = Themes.isDark();
-                // Adaptive scrim/tint so glass stays legible over bright video and never turns flat white in light mode
                 int baseTint = Design.fluent()
-                        ? (dark ? 0xFF1A1B20 : 0xFFF4F4F8)
-                        : (dark ? 0xFF14161D : 0xFFEAECEF);
-                int tintAlpha = Design.fluent() ? 0x99000000 : (dark ? 0x52000000 : 0x64000000);
+                        ? (dark ? 0xFF1A1B20 : 0xFFF4F6FA)
+                        : (dark ? 0xFF14161D : 0xFFF5F7FB);
+                int tintAlpha = Design.fluent() ? 0x96000000 : (dark ? 0x4A000000 : 0x5A000000);
                 int tint = (baseTint & 0xffffff) | tintAlpha;
                 if (live.draw(canvas, view, bounds.left, bounds.top, local.width(), local.height(), top, bottom,
                         tint, !Design.fluent())) {
-                    rim(canvas, top, density, press);
+                    rim(canvas, top, density, press, dark);
                     veil(canvas, view, top, bottom, density, colour);
                     canvas.restoreToCount(save);
                     return;
@@ -66,15 +62,14 @@ final class GlassOptics {
                 android.util.Log.e("ImbaTokGlass", "Live glass could not be rendered", error);
             }
         }
-        // Clean semi-transparent fallback for Ultra Optimization, older devices, or non-hardware canvases
-        boolean dark = Themes.isDark();
-        int fallbackRgb = dark ? 0x1A1C24 : 0xE6E9F0;
-        int fallbackAlpha = Design.fluent() ? (dark ? 0xCC000000 : 0xCC000000) : (dark ? 0xB8000000 : 0xBA000000);
+        // Clean frosted translucent fallback (never a muddy dark blob on light pages or flat opaque grey)
+        int fallbackRgb = dark ? 0x161822 : 0xF4F6FA;
+        int fallbackAlpha = Design.fluent() ? 0xCC000000 : (dark ? 0xB8000000 : 0xCC000000);
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(fallbackRgb | fallbackAlpha);
         canvas.drawRoundRect(local, top, top, paint);
-        rim(canvas, top, density, press);
+        rim(canvas, top, density, press, dark);
         veil(canvas, view, top, bottom, density, colour);
         canvas.restoreToCount(save);
     }
@@ -89,14 +84,13 @@ final class GlassOptics {
         return NavBar.bright(bgColour) >= 0.52f ? 0xFF121318 : 0xFFF8F9FC;
     }
 
-    /** The lit edge of the glass: adaptive for light and dark themes. */
-    private void rim(Canvas canvas, float radius, float density, float press) {
-        boolean dark = Themes.isDark();
+    /** The lit edge of the glass: adaptive for actual light and dark underlying surfaces. */
+    private void rim(Canvas canvas, float radius, float density, float press, boolean dark) {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1f, density * .85f));
         int[] grad = Design.fluent()
-                ? (dark ? new int[]{0x38ffffff, 0x12ffffff} : new int[]{0x99ffffff, 0x26000000})
-                : (dark ? new int[]{0x92ffffff, 0x18ffffff, 0x55ffffff} : new int[]{0xb0ffffff, 0x24000000, 0x44000000});
+                ? (dark ? new int[]{0x38ffffff, 0x12ffffff} : new int[]{0xb0ffffff, 0x22000000})
+                : (dark ? new int[]{0x92ffffff, 0x18ffffff, 0x55ffffff} : new int[]{0xd0ffffff, 0x24000000, 0x66ffffff});
         paint.setShader(new LinearGradient(0, 0, local.width(), local.height(), grad, null, Shader.TileMode.CLAMP));
         local.inset(density * .4f, density * .4f);
         float r = Math.min(radius, local.height() / 2f);
@@ -105,7 +99,7 @@ final class GlassOptics {
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         if (press > 0f) {
-            paint.setColor(Color.argb(Math.round(press * 28), 255, 255, 255));
+            paint.setColor(Color.argb(Math.round(press * 28), dark ? 255 : 0, dark ? 255 : 0, dark ? 255 : 0));
             canvas.drawRoundRect(local, radius, radius, paint);
         }
     }

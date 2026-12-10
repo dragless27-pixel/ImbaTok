@@ -45,12 +45,19 @@ final class Motion {
         if(!enabled(view.getContext()))return;
         view.setAlpha(0.65f);view.animate().alpha(1f).setDuration(140L).start();
     }
-    /** Finish the outgoing page before entering the selected section. */
+    /** Smooth single crossfade + gentle slide without jarring double alpha jump. */
     static void navigate(android.view.View view,float direction,Runnable replace) {
         view.animate().withEndAction(null).cancel();
-        if(!enabled(view.getContext())){replace.run();return;}
-        view.animate().alpha(0.7f).translationX(-direction*6*view.getResources().getDisplayMetrics().density)
-                .setDuration(90L).withEndAction(() -> {replace.run();enter(view,direction);}).start();
+        if(!enabled(view.getContext())){view.setAlpha(1f);view.setTranslationX(0f);replace.run();return;}
+        float shift = direction * 10 * view.getResources().getDisplayMetrics().density;
+        view.animate().alpha(0f).translationX(-shift * 0.4f)
+                .setDuration(75L).withEndAction(() -> {
+                    replace.run();
+                    view.setAlpha(0f);
+                    view.setTranslationX(shift);
+                    view.animate().alpha(1f).translationX(0f).setDuration(150L)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+                }).start();
     }
 
     /** Section navigation has one short directional transition, never per-row delays. */

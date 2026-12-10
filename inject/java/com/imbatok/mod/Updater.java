@@ -35,7 +35,9 @@ public final class Updater {
     private Updater() {}
 
     private static final String SOURCE =
-            "https://raw.githubusercontent.com/dragless27-pixel/ImbaTok/main/version.json";
+            "https://api.github.com/repos/dragless27-pixel/ImbaTok/releases/latest";
+    private static final String RELEASES_URL =
+            "https://github.com/dragless27-pixel/ImbaTok/releases";
 
     public static final String KEY_REMIND = "update_remind";
 
@@ -46,6 +48,7 @@ public final class Updater {
 
     private static volatile String latest;
     private static volatile String where;
+    private static volatile String releasePage;
     private static volatile String notes;
     /** Updates have names now: what this one is called, if it is called anything. */
     private static volatile String title;
@@ -73,39 +76,102 @@ public final class Updater {
         });
     }
 
-    /**
-     * Ask the repository what the latest is.
-     *
-     * `byHand` is the button in the settings: it says something either way,
-     * where the automatic check says nothing unless there is news.
-     */
+    /** Show loading dialog on manual check, query GitHub Releases API, and present result cleanly. */
     public static void check(final Context context, final boolean byHand) {
-        if (SOURCE.length() == 0) {
-            if (byHand) Screen.say(Text.UPDATE_UNAVAILABLE);
-            return;
+        final Panel[] loader = new Panel[1];
+        if (byHand) {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                android.app.Activity activity = context instanceof android.app.Activity
+                        ? (android.app.Activity) context : Screen.now();
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+                Skin skin = Skin.remembered(activity);
+                Panel p = Panel.with(activity, skin, Text.UPDATE).compact();
+                android.widget.LinearLayout row = new android.widget.LinearLayout(activity);
+                row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                int pad = Math.round(8 * activity.getResources().getDisplayMetrics().density);
+                row.setPadding(pad, pad, pad, pad);
+                android.widget.ProgressBar spinner = new android.widget.ProgressBar(activity);
+                int sz = Math.round(28 * activity.getResources().getDisplayMetrics().density);
+                android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams(sz, sz);
+                sp.rightMargin = Math.round(14 * activity.getResources().getDisplayMetrics().density);
+                row.addView(spinner, sp);
+                android.widget.TextView label = new android.widget.TextView(activity);
+                label.setText(Local.of("Проверка обновлений на GitHub…"));
+                label.setTextColor(skin.text);
+                label.setTextSize(15);
+                row.addView(label);
+                p.view(row);
+                p.quiet(Text.CANCEL, null);
+                loader[0] = p;
+                p.show();
+            });
         }
         Net.away("update", new Runnable() {
             @Override
             public void run() {
-                String json = Net.text(SOURCE);
-                if (json == null) {
+                int code = -1;
+                String json = null;
+                java.net.HttpURLConnection conn = null;
+                try {
+                    java.net.URL url = new java.net.URL(SOURCE);
+                    conn = (java.net.HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(12000);
+                    conn.setReadTimeout(12000);
+                    conn.setRequestProperty("Accept", "application/vnd.github+json");
+                    conn.setRequestProperty("User-Agent", "ImbaTok-Updater/" + Version.MOD);
+                    code = conn.getResponseCode();
+                    if (code >= 200 && code < 300) {
+                        java.io.InputStream in = conn.getInputStream();
+                        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        json = new String(out.toByteArray(), "UTF-8");
+                        in.close();
+                    }
+                } catch (Throwable error) {
+                    Diary.note("update fetch: " + error);
+                } finally {
+                    if (conn != null) try { conn.disconnect(); } catch (Throwable ignored) {}
+                }
+
+                final int httpCode = code;
+                final String rawJson = json;
+                if (byHand) {
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        if (loader[0] != null) try { loader[0].close(); } catch (Throwable ignored) {}
+                    });
+                }
+
+                if (httpCode == 404) {
+                    if (byHand) {
+                        showUpToDate(context);
+                    }
+                    return;
+                }
+                if (rawJson == null) {
                     if (byHand) Screen.say(Text.UPDATE_NO_ANSWER);
                     return;
                 }
                 try {
-                    JSONObject root = new JSONObject(json);
-                    latest = root.optString("version", "");
-                    where = root.optString("url", "");
-                    notes = localised(root, "notes");
-                    title = localised(root, "title");
+                    JSONObject root = new JSONObject(rawJson);
+                    String tag = root.optString("tag_name", "").trim();
+                    if (tag.startsWith("v") || tag.startsWith("V")) tag = tag.substring(1).trim();
+                    latest = tag;
+                    title = root.optString("name", "").trim();
+                    notes = root.optString("body", "").trim();
+                    releasePage = root.optString("html_url", RELEASES_URL);
+                    where = pickApkAsset(root.optJSONArray("assets"));
                 } catch (Throwable error) {
-                    Diary.note("update: " + error);
+                    Diary.note("update parse: " + error);
                     if (byHand) Screen.say(Text.UPDATE_NO_ANSWER);
                     return;
                 }
 
                 if (!newer()) {
-                    if (byHand) Screen.say(Text.UPDATE_NONE);
+                    if (byHand) showUpToDate(context);
                     return;
                 }
                 if (!byHand && (refused || !remind(context))) return;
@@ -114,9 +180,42 @@ public final class Updater {
         });
     }
 
+    private static String pickApkAsset(org.json.JSONArray assets) {
+        if (assets == null || assets.length() == 0) return "";
+        String firstApk = "";
+        boolean is64 = Build.SUPPORTED_64_BIT_ABIS != null && Build.SUPPORTED_64_BIT_ABIS.length > 0;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject a = assets.optJSONObject(i);
+            if (a == null) continue;
+            String name = a.optString("name", "").toLowerCase(Locale.ROOT);
+            String dl = a.optString("browser_download_url", "");
+            if (!name.endsWith(".apk") || dl.length() == 0) continue;
+            if (firstApk.length() == 0) firstApk = dl;
+            if (!is64 && (name.contains("armeabi-v7a") || name.contains("32"))) return dl;
+            if (is64 && (name.contains("arm64") || name.contains("v8a"))) return dl;
+        }
+        return firstApk;
+    }
+
+    private static void showUpToDate(final Context context) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            android.app.Activity activity = context instanceof android.app.Activity
+                    ? (android.app.Activity) context : Screen.now();
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                Screen.say(Text.UPDATE_NONE);
+                return;
+            }
+            Skin skin = Skin.remembered(activity);
+            Panel.with(activity, skin, Text.UPDATE)
+                    .text(Text.UPDATE_NONE + " (" + Version.MOD + ")")
+                    .primary(Local.of("Понятно"), null)
+                    .show();
+        });
+    }
+
     /** Whether what the repository has is ahead of what is installed. */
     public static boolean newer() {
-        return compare(latest, Version.MOD) > 0 && where != null && where.length() > 0;
+        return latest != null && latest.length() > 0 && compare(latest, Version.MOD) > 0;
     }
 
     public static String latest() {
@@ -133,7 +232,9 @@ public final class Updater {
     static int compare(String a, String b) {
         if (a == null) return -1;
         if (b == null) return 1;
-        String[] left = a.split("\\."), right = b.split("\\.");
+        String cleanA = a.replaceFirst("^[vV]", "").split("-", 2)[0];
+        String cleanB = b.replaceFirst("^[vV]", "").split("-", 2)[0];
+        String[] left = cleanA.split("\\."), right = cleanB.split("\\.");
         int most = Math.max(left.length, right.length);
         for (int i = 0; i < most; i++) {
             int one = number(left, i), two = number(right, i);
@@ -149,12 +250,6 @@ public final class Updater {
         } catch (Throwable ignored) {
             return 0;
         }
-    }
-
-    private static String localised(JSONObject root, String field) {
-        String language = Locale.getDefault().getLanguage();
-        String translated = root.optString(field + "_" + language, "");
-        return translated.length() > 0 ? translated : root.optString(field, "");
     }
 
     // --------------------------------------------------------------- asking
@@ -182,89 +277,35 @@ public final class Updater {
         new Handler(Looper.getMainLooper()).post(new Runnable() {
             @Override
             public void run() {
-                android.app.Activity activity = Screen.now();
-                if (activity == null || activity.isFinishing()) return;
-                // From 2.1.0 the mod no longer fetches and installs itself: new versions come as
-                // patches in ImbaTok Store, which builds the mod on the phone. The window is the
-                // same; its button opens the store on ImbaTok's page, or fetches the store first.
-                final boolean store = storeInstalled(activity);
-                String named = title == null || title.length() == 0 ? "" : " «" + title + "»";
-                String message = Text.UPDATE_THERE_IS + " " + latest + named + ". " + Text.UPDATE_IN_STORE
-                        + (store ? "" : " " + Text.UPDATE_GET_STORE)
-                        + (notes == null || notes.length() == 0 ? "" : "\n\n" + notes);
-                Popup.askUpdate(activity, Text.UPDATE, message,
-                        store ? Text.UPDATE_OPEN_STORE : Text.UPDATE_DOWNLOAD_STORE, new Runnable() {
-                            @Override
-                            public void run() {
-                                if (store) openStore(activity); else downloadStore(activity);
-                            }
-                        },
-                        Text.UPDATE_LATER, new Runnable() {
-                            @Override
-                            public void run() {
-                                refused = true;
-                            }
-                        },
-                        Text.UPDATE_NEVER, new Popup.Ticked() {
-                            @Override
-                            public void ticked(boolean on) {
-                                setRemind(context, !on);
-                            }
-                        });
+                android.app.Activity activity = context instanceof android.app.Activity
+                        ? (android.app.Activity) context : Screen.now();
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+                Skin skin = Skin.remembered(activity);
+                String heading = "ImbaTok " + latest
+                        + (title != null && title.length() > 0 && !title.contains(latest) ? " · " + title : "");
+                String changelog = (notes != null && notes.length() > 0)
+                        ? notes : Local.of("Новая версия уже доступна на GitHub.");
+                Panel p = Panel.with(activity, skin, Text.UPDATE_THERE_IS + " " + heading)
+                        .text(changelog);
+                if (where != null && where.length() > 0) {
+                    p.primary(Local.of("Скачать APK"), () -> fetch(activity));
+                    p.quiet(Local.of("Открыть релиз"), () -> openReleasePage(activity));
+                } else {
+                    p.primary(Local.of("Открыть релиз"), () -> openReleasePage(activity));
+                }
+                p.quiet(Local.of("Позже"), () -> refused = true);
+                p.show();
             }
         });
     }
 
-    // ----------------------------------------------------------- ImbaTok Store
-
-    /** The store as it is called now, then as it was until 2.1, when it moved to its own key. */
-    static final String[] STORE_PACKAGES = {"com.imbatok.store", "com.imbatok.patcher"};
-    private static final String STORE_PAGE = "https://imbatok.example.com/app/imbatok";
-    private static final String STORE_APK = "https://imbatok.example.com/get";
-
-    /** Which of the store's names is on the phone, or null. */
-    static String storePackage(Context context) {
-        for (String name : STORE_PACKAGES) {
-            try {
-                context.getPackageManager().getPackageInfo(name, 0);
-                return name;
-            } catch (Throwable ignored) {
-            }
-        }
-        return null;
-    }
-
-    static boolean storeInstalled(Context context) {
-        return storePackage(context) != null;
-    }
-
-    /** The store, open on ImbaTok's own page, where the update is one button. */
-    static void openStore(Context context) {
-        String store = storePackage(context);
-        if (store == null) { downloadStore(context); return; }
+    static void openReleasePage(Context context) {
         try {
-            android.content.Intent page = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(STORE_PAGE));
-            page.setPackage(store);
-            page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(page);
-            return;
+            String target = releasePage != null && releasePage.length() > 0 ? releasePage : RELEASES_URL;
+            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(target));
+            view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(view);
         } catch (Throwable ignored) {
-        }
-        try {
-            android.content.Intent launch = context.getPackageManager().getLaunchIntentForPackage(store);
-            if (launch != null) { launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(launch); return; }
-        } catch (Throwable ignored) {
-        }
-        downloadStore(context);
-    }
-
-    /** The store's apk, in the browser. */
-    static void downloadStore(Context context) {
-        try {
-            android.content.Intent get = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(STORE_APK));
-            get.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(get);
-        } catch (Throwable error) {
             Screen.say(Text.NO_BROWSER);
         }
     }

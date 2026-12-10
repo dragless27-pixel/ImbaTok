@@ -113,9 +113,12 @@ public final class Heart {
         if(heart.getWidth()<=0||heart.getHeight()<=0){dispose();return;}
         final float fromW=heart.getWidth()*heart.getScaleX(),fromH=heart.getHeight()*heart.getScaleY();
         if(fromW<=0||fromH<=0){dispose();return;}
-        // the heart as it looks, taken off the screen: its drawable is TikTok's own and cannot be copied
+        // Render selected custom like glyph when custom like icon is active, otherwise snapshot TikTok's heart.
         picture=android.graphics.Bitmap.createBitmap(heart.getWidth(),heart.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
-        heart.draw(new android.graphics.Canvas(picture));
+        android.graphics.Canvas drawCanvas=new android.graphics.Canvas(picture);
+        if(!drawCustomLikeGlyph(drawCanvas,heart.getWidth(),heart.getHeight())){
+            heart.draw(drawCanvas);
+        }
         root=heart.getRootView();
         int[] at=new int[2],rootAt=new int[2],to=new int[2];
         root.getLocationInWindow(rootAt);
@@ -157,6 +160,43 @@ public final class Heart {
             }
         });
         flight.start();
+        }
+    }
+
+    private static volatile boolean railProbed;
+    private static java.lang.reflect.Method railLikeIcon;
+    private static java.lang.reflect.Method railDrawLikeGlyph;
+    private static java.lang.reflect.Constructor<?> paintCtor;
+    private static java.lang.reflect.Constructor<?> paintDefaultCtor;
+
+    private static boolean drawCustomLikeGlyph(android.graphics.Canvas canvas,int width,int height){
+        if(!railProbed){
+            railProbed=true;
+            try{
+                Class<?> rail=Class.forName("com.imbatok.mod.RailStyle");
+                Class<?> paintCls=Class.forName("android.graphics.Paint");
+                railLikeIcon=rail.getDeclaredMethod("likeIcon");
+                railLikeIcon.setAccessible(true);
+                railDrawLikeGlyph=rail.getDeclaredMethod("drawLikeGlyph",
+                        android.graphics.Canvas.class,String.class,float.class,float.class,
+                        float.class,boolean.class,int.class,paintCls);
+                railDrawLikeGlyph.setAccessible(true);
+                try{paintCtor=paintCls.getConstructor(int.class);}catch(Throwable ignored){}
+                if(paintCtor==null){try{paintDefaultCtor=paintCls.getConstructor();}catch(Throwable ignored){}}
+            }catch(Throwable ignored){}
+        }
+        if(railLikeIcon==null||railDrawLikeGlyph==null)return false;
+        try{
+            Object styleObj=railLikeIcon.invoke(null);
+            if(!(styleObj instanceof String))return false;
+            String likeStyle=(String)styleObj;
+            if("tiktok".equals(likeStyle))return false;
+            Object gp=paintCtor!=null?paintCtor.newInstance(1):paintDefaultCtor.newInstance();
+            float r=Math.min(width,height)*0.42f;
+            railDrawLikeGlyph.invoke(null,canvas,likeStyle,width/2f,height/2f,r,true,LikeColors.colour(),gp);
+            return true;
+        }catch(Throwable ignored){
+            return false;
         }
     }
     public static void setTintColor(com.bytedance.tux.icon.TuxIconView view,int ignored) {

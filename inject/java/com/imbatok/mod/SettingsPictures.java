@@ -424,8 +424,8 @@ final class SettingsPictures {
             float nameY = (cy + r + 22 * d) * (1 - t) + (cy + 6 * d) * t;
             Paint.Align align = t < 0.5f ? Paint.Align.CENTER : Paint.Align.LEFT;
             int fade = Math.round(255 * Math.abs(t - 0.5f) * 2);
-            words(canvas, "imbatok", nameX, nameY, 16, faint(skin.text, fade / 255f), true, align);
-            words(canvas, "ImbaStore", nameX, nameY + 17 * d, 12, faint(skin.muted(), fade / 255f), false, align);
+            words(canvas, "ImbaStore", nameX, nameY, 16, faint(skin.text, fade / 255f), true, align);
+            words(canvas, "@ImbaStore", nameX, nameY + 17 * d, 12, faint(skin.muted(), fade / 255f), false, align);
             float statsY = Math.max(nameY + 46 * d, cy + r + 34 * d);
             String[] stats = {"17 " + Local.of("подписки"), "4,2K " + Local.of("подписчики"), "52K " + Local.of("лайки")};
             if (t < 0.5f) {
@@ -537,7 +537,7 @@ final class SettingsPictures {
         @Override
         protected void onDraw(Canvas canvas) {
             float w = getWidth(), cy = getHeight() / 2f;
-            String name = "imbatok";
+            String name = "ImbaStore";
             text.setTextSize(22 * d);
             text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             float nameWidth = text.measureText(name), size = 24 * d, gap = 6 * d;
@@ -590,7 +590,7 @@ final class SettingsPictures {
         protected void onDraw(Canvas canvas) {
             float left = 22 * d, top = 18 * d;
             round(canvas, avatar, left + 16 * d, top + 16 * d, 16 * d, 255);
-            words(canvas, "imbatok", left + 42 * d, top + 10 * d, 12, skin.muted(), true, Paint.Align.LEFT);
+            words(canvas, "ImbaStore", left + 42 * d, top + 10 * d, 12, skin.muted(), true, Paint.Align.LEFT);
             String first = Local.of("это "), picked = Local.of("лучший мод"), rest = Local.of(" на тикток 🔥");
             text.setTextSize(15 * d);
             text.setTypeface(Typeface.DEFAULT);
@@ -662,7 +662,7 @@ final class SettingsPictures {
         @Override
         protected void onDraw(Canvas canvas) {
             String[][] said = {
-                    {"imbatok", Local.of("прислал(а) тебе видео")},
+                    {"ImbaStore", Local.of("прислал(а) тебе видео")},
                     {"TikTok Shop", Local.of("скидки до 90% только сегодня")},
                     {"TikTok", Local.of("новое видео от тех, на кого ты подписан")}};
             float left = 20 * d, right = getWidth() - 20 * d, top = 14 * d;

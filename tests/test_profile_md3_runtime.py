@@ -207,15 +207,15 @@ class ProfileMd3RuntimeTest(unittest.TestCase):
         sources = dict(STUBS)
         for name in ['ProfileHead', 'ProfileMd3', 'ProfileParts', 'ProfileChips']:
             sources[f'com/imbatok/mod/{name}.java'] = (
-                ROOT / f'inject/java/com/imbatok/mod/{name}.java').read_text()
+                ROOT / f'inject/java/com/imbatok/mod/{name}.java').read_text(encoding='utf-8')
         with tempfile.TemporaryDirectory() as directory:
             files = []
             for name, content in sources.items():
                 path = pathlib.Path(directory) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content)
+                path.write_text(content, encoding='utf-8')
                 files.append(str(path))
-            result = subprocess.run(['javac', '-d', directory, *files], capture_output=True, text=True)
+            result = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', directory, *files], capture_output=True, text=True, encoding='utf-8', errors='replace')
             self.assertEqual(0, result.returncode, result.stderr)
-            result = subprocess.run(['java', '-cp', directory, 'com.imbatok.mod.Check'], capture_output=True, text=True)
+            result = subprocess.run(['java', '-cp', directory, 'com.imbatok.mod.Check'], capture_output=True, text=True, encoding='utf-8', errors='replace')
             self.assertEqual(0, result.returncode, result.stderr)
