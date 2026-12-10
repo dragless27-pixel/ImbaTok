@@ -12,6 +12,9 @@ on:
       base_asset:
         description: "File name of that apk"
         default: "tiktok-47.2.41-armeabi-v7a.apk"
+      base_url:
+        description: "Optional direct URL to download the base TikTok apk"
+        default: ""
       survey:
         description: "Only list the patches that no longer fit (no apk is made)"
         default: "false"
@@ -35,8 +38,14 @@ jobs:
       - name: Fetch base apk
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_URL: ${{ inputs.base_url }}
         run: |
-          gh release download "${{ inputs.base_tag }}" -p "${{ inputs.base_asset }}" -O base.apk
+          mkdir -p build
+          if [ -n "$BASE_URL" ]; then
+            curl -fSL "$BASE_URL" -o base.apk
+          else
+            gh release download "${{ inputs.base_tag }}" -p "${{ inputs.base_asset }}" -O base.apk
+          fi
           if [ -n "${{ inputs.base_sha256 }}" ]; then
             echo "${{ inputs.base_sha256 }}  base.apk" | sha256sum -c -
           fi
