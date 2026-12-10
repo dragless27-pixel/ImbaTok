@@ -51,7 +51,7 @@ class FeatureHarness {
   FeedRail.like=new android.view.View();Heart.shown(heart);Heart.shown(tux);android.view.View.flush();
   check(android.animation.ValueAnimator.runs==2,"both native heart hosts fly to the current like button");
   check(FeedRail.like.animations>0&&heart.getOverlay().count==0,"landing bounces the button and removes the overlay");
-  check(heart.visibility==android.view.View.INVISIBLE,"native stationary heart is hidden during its flight");
+  check(heart.visibility==android.view.View.GONE&&heart.getAlpha()==0f&&heart.getScaleX()==0f&&heart.getScaleY()==0f,"native stationary heart is hidden and zeroed on animation end");
   System.out.println("heart and ad runtime checks passed");
  }
 }"""

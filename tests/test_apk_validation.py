@@ -148,20 +148,28 @@ class ApkValidationTests(unittest.TestCase):
         _entry, target = manifest.launcher_entry(doc)
 
         layers = [
-            ("ic_imbatok_light_bg", "res/imbatok/light_bg.png"),
-            ("ic_imbatok_light_fg", "res/imbatok/light_fg.png"),
-            ("ic_imbatok_light_mono", "res/imbatok/light_mono.png"),
+            ("ic_imbatok_classic_bg", "res/imbatok/classic_bg.png", False),
+            ("ic_imbatok_classic_fg", "res/imbatok/classic_fg.png", False),
+            ("ic_imbatok_classic_mono", "res/imbatok/classic_mono.png", False),
+            ("ic_imbatok_amoled_bg", "res/imbatok/amoled_bg.xml", True),
+            ("ic_imbatok_amoled_fg", "res/imbatok/amoled_fg.png", False),
+            ("ic_imbatok_amoled_mono", "res/imbatok/amoled_mono.png", False),
         ]
         adaptive = [
-            ("ic_imbatok_light", "res/imbatok/light.png", "res/imbatok/light_adaptive.xml"),
+            ("ic_imbatok_classic", "res/imbatok/classic_mdpi.png", "res/imbatok/classic_adaptive.xml"),
+            ("ic_imbatok_amoled", "res/imbatok/amoled_mdpi.png", "res/imbatok/amoled_adaptive.xml"),
         ]
         t = resadd.add_adaptive_package(base, 0x30, layers, adaptive, "imbatok")
-        res_id = (0x30 << 24) | (2 << 16) | 0
-        manifest.add_icon_alias(doc, "com.imbatok.mod.Icon0", target, res_id, "ImbaTok", False)
+        classic_id = (0x30 << 24) | (2 << 16) | 0
+        amoled_id = (0x30 << 24) | (2 << 16) | 1
+        manifest.set_app_icons(doc, classic_id)
+        manifest.add_icon_alias(doc, "com.imbatok.mod.Icon0", target, classic_id, "ImbaTok", False)
+        manifest.add_icon_alias(doc, "com.imbatok.mod.Icon1", target, amoled_id, "ImbaTok", False)
 
         buf = _io.BytesIO()
         Image.new("RGBA", (192, 192), (10, 20, 30, 255)).save(buf, "PNG")
         sample_png = buf.getvalue()
+        vec_xml = vector.build(108, [(0xFF000000, "M0,0H108V108H0Z")])
 
         with tempfile.TemporaryDirectory() as td:
             src_zip = os.path.join(td, "src.apk")
@@ -172,16 +180,26 @@ class ApkValidationTests(unittest.TestCase):
             apk = apkzip.Apk(src_zip)
             apk.replace("AndroidManifest.xml", doc.build())
             apk.replace("resources.arsc", t, apkzip.STORED)
-            apk.add("res/imbatok/light.png", sample_png)
-            apk.add("res/imbatok/light_bg.png", sample_png)
-            apk.add("res/imbatok/light_fg.png", sample_png)
-            apk.add("res/imbatok/light_mono.png", sample_png)
+            for key in ("classic", "amoled"):
+                apk.add(f"res/imbatok/{key}_mdpi.png", sample_png)
+                apk.add(f"res/imbatok/{key}_fg.png", sample_png)
+                apk.add(f"res/imbatok/{key}_mono.png", sample_png)
+            apk.add("res/imbatok/classic_bg.png", sample_png)
+            apk.add("res/imbatok/amoled_bg.xml", vec_xml)
             apk.add(
-                "res/imbatok/light_adaptive.xml",
+                "res/imbatok/classic_adaptive.xml",
                 vector.build_adaptive(
                     (0x30 << 24) | (1 << 16) | 0,
                     (0x30 << 24) | (1 << 16) | 1,
                     (0x30 << 24) | (1 << 16) | 2,
+                ),
+            )
+            apk.add(
+                "res/imbatok/amoled_adaptive.xml",
+                vector.build_adaptive(
+                    (0x30 << 24) | (1 << 16) | 3,
+                    (0x30 << 24) | (1 << 16) | 4,
+                    (0x30 << 24) | (1 << 16) | 5,
                 ),
             )
             out_apk = os.path.join(td, "out.apk")
@@ -191,15 +209,34 @@ class ApkValidationTests(unittest.TestCase):
             report = validate.validate_apk(out_apk, require_signature_block=False)
             self.assertTrue(any("0x30" in r for r in report), report)
 
-            aapt2 = shutil.which("aapt2") or r"C:\Users\Legion\AppData\Local\Android\Sdk\build-tools\37.0.0\aapt2.exe"
-            if os.path.isfile(aapt2):
+            aapt2 = shutil.which("aapt2")
+            if not aapt2:
+                for cand in (
+                    r"C:\Users\Legion\AppData\Local\Android\Sdk\build-tools\35.0.0\aapt2.exe",
+                    r"C:\Users\Legion\AppData\Local\Android\Sdk\build-tools\37.0.0\aapt2.exe",
+                ):
+                    if os.path.isfile(cand):
+                        aapt2 = cand
+                        break
+            if aapt2 and os.path.isfile(aapt2):
                 res = subprocess.run([aapt2, "dump", "resources", out_apk], capture_output=True, text=True, check=True)
                 out = res.stdout
                 self.assertIn("0x30020000", out)
-                self.assertIn("xxxhdpi", out)
+                self.assertIn("0x30020001", out)
                 self.assertIn("anydpi-v26", out)
-                self.assertIn("res/imbatok/light_adaptive.xml", out)
-                self.assertIn("res/imbatok/light.png", out)
+                self.assertIn("res/imbatok/classic_adaptive.xml", out)
+                self.assertIn("res/imbatok/amoled_adaptive.xml", out)
+                self.assertIn("res/imbatok/amoled_bg.xml", out)
+                self.assertIn("mdpi", out)
+                self.assertIn("res/imbatok/classic_mdpi.png", out)
+                self.assertNotIn("res/imbatok/classic_mdpi.png\" (xxxhdpi", out)
+
+                tree = subprocess.run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", out_apk],
+                                      capture_output=True, text=True, check=True).stdout
+                self.assertIn("android:icon", tree)
+                self.assertIn("android:roundIcon", tree)
+                self.assertIn("@0x30020000", tree)
+                self.assertIn("@0x30020001", tree)
 
 
 if __name__ == "__main__":

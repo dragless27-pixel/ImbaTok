@@ -583,7 +583,7 @@ final class SettingsArt {
             // the head of the conversation
             float hy = top + 26 * d;
             if (avatar != null) round(canvas, avatar, left + 30 * d, hy, 14 * d, 255);
-            words(canvas, "imbatok", left + 52 * d, hy - 1 * d, 15 * d, skin.text, true);
+            words(canvas, "ImbaStore", left + 52 * d, hy - 1 * d, 15 * d, skin.text, true);
             words(canvas, "🔥 128", left + 52 * d, hy + 15 * d, 12 * d, skin.muted(), false);
             paint.setColor(Expressive.mix(skin.page, skin.text, 0.1f));
             canvas.drawRect(left, top + 50 * d, right, top + 50 * d + Math.max(1, d), paint);
@@ -597,20 +597,9 @@ final class SettingsArt {
             paint.setColor(Expressive.mix(skin.page, skin.text, 0.09f));
             canvas.drawRoundRect(box, 16 * d, 16 * d, paint);
             words(canvas, said, left + 26 * d, by + 3 * d, 14 * d, skin.text, false);
-            // the sticker, sent by the mod
+            // Streak preview: crisp emoji/sticker without any empty dashed placeholder square
             float size = 64 * d, cx = right - 18 * d - size / 2f, cy = bottom - 16 * d - size / 2f;
             float t = shown.value;
-            if (t < 0.98f) {
-                // where it will go: a dashed outline, while the streak is off
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1.5f * d);
-                paint.setPathEffect(new DashPathEffect(new float[] {6 * d, 5 * d}, 0));
-                paint.setColor((skin.muted() & 0xFFFFFF) | (Math.round(140 * (1f - Math.min(1f, t))) << 24));
-                box.set(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f);
-                canvas.drawRoundRect(box, 14 * d, 14 * d, paint);
-                paint.setPathEffect(null);
-                paint.setStyle(Paint.Style.FILL);
-            }
             if (t > 0.01f) {
                 canvas.save();
                 float scale = 0.5f + 0.5f * t;
@@ -714,8 +703,8 @@ final class SettingsArt {
             if (!from.equals(to) && settled < 1f) avatarIn(canvas, from, cx, cy, r, Math.round(255 * (1f - settled)), 1f);
             avatarIn(canvas, to, cx, cy, r, Math.round(255 * settled), 0.85f + 0.15f * t);
             text.setTextAlign(Paint.Align.CENTER);
-            words(canvas, "imbatok", cx, cy + r + 24 * d, 17 * d, skin.text, true);
-            words(canvas, "ImbaStore", cx, cy + r + 42 * d, 13 * d, skin.muted(), false);
+            words(canvas, "ImbaStore", cx, cy + r + 24 * d, 17 * d, skin.text, true);
+            words(canvas, "@ImbaStore", cx, cy + r + 42 * d, 13 * d, skin.muted(), false);
             float y = cy + r + 72 * d, gap = getWidth() / 4f;
             String[][] stats = {{"17", Local.of("Подписки")}, {"4,2K", Local.of("Подписчики")}, {"52K", Local.of("Лайки")}};
             for (int i = 0; i < 3; i++) {
@@ -791,59 +780,67 @@ final class SettingsArt {
             boolean glass = "glass".equals(mode), fluent = "fluent".equals(mode);
             // the page behind
             if (glass) {
-                paint.setShader(new LinearGradient(0, 0, w, h, Expressive.mix(accent, 0xFF2B2250, 0.4f), 0xFF0E3A44, Shader.TileMode.CLAMP));
+                paint.setShader(new LinearGradient(0, 0, w, h, Expressive.mix(accent, 0xFF17132E, 0.45f), 0xFF0A2438, Shader.TileMode.CLAMP));
+            } else if (fluent) {
+                paint.setColor(0xFF0C0D12);
             } else {
-                paint.setColor(fluent ? Expressive.mix(skin.page, skin.text, 0.04f) : skin.page);
+                paint.setColor(skin.page);
             }
-            canvas.drawRoundRect(box, 16 * d, 16 * d, paint);
+            canvas.drawRoundRect(box, 18 * d, 18 * d, paint);
             paint.setShader(null);
             if (glass) {
-                paint.setShader(new RadialGradient(w * 0.75f, h * 0.3f, w * 0.4f, (accent & 0xFFFFFF) | 0xAA000000, 0, Shader.TileMode.CLAMP));
-                canvas.drawRoundRect(box, 16 * d, 16 * d, paint);
+                paint.setShader(new RadialGradient(w * 0.72f, h * 0.28f, w * 0.48f, (accent & 0xFFFFFF) | 0xBB000000, 0, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(box, 18 * d, 18 * d, paint);
                 paint.setShader(null);
             }
             if (chosen) {
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(2.5f * d);
+                paint.setStrokeWidth(2.4f * d);
                 paint.setColor(accent);
-                canvas.drawRoundRect(box, 16 * d, 16 * d, paint);
+                canvas.drawRoundRect(box, 18 * d, 18 * d, paint);
                 paint.setStyle(Paint.Style.FILL);
             }
-            float left = 11 * d, right = w - 11 * d;
+            float left = 10 * d, right = w - 10 * d;
             for (int row = 0; row < 2; row++) {
-                float top = 16 * d + row * 38 * d, bottom = top + (fluent ? 33 : 36) * d;
+                float top = 14 * d + row * 39 * d, bottom = top + (fluent ? 34 : 36) * d;
                 box.set(left, top, right, bottom);
                 if (glass) {
-                    paint.setColor(0x40FFFFFF);
+                    paint.setColor(0x42FFFFFF);
                     canvas.drawRoundRect(box, 18 * d, 18 * d, paint);
                     paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(d);
-                    paint.setColor(0x66FFFFFF);
+                    paint.setStrokeWidth(1.2f * d);
+                    paint.setShader(new LinearGradient(left, top, right, bottom, new int[]{0xE8FFFFFF, 0x24FFFFFF, 0x7A8DB6FF}, null, Shader.TileMode.CLAMP));
                     canvas.drawRoundRect(box, 18 * d, 18 * d, paint);
+                    paint.setShader(null);
                     paint.setStyle(Paint.Style.FILL);
                 } else if (fluent) {
-                    paint.setColor(skin.card);
-                    canvas.drawRoundRect(box, 4 * d, 4 * d, paint);
+                    paint.setColor(0xD41B1E28);
+                    canvas.drawRoundRect(box, 13 * d, 13 * d, paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(1f * d);
+                    paint.setColor(0x3CFFFFFF);
+                    canvas.drawRoundRect(box, 13 * d, 13 * d, paint);
+                    paint.setStyle(Paint.Style.FILL);
                 } else {
-                    // a segmented group: large outer corners, small inner ones
-                    float outer = 12 * d, inner = 3 * d;
+                    // Depth Bento (One UI 7): continuous rounded Bento card + subtle inner top highlight
+                    float outer = 14 * d, inner = 7 * d;
                     float[] corners = row == 0 ? new float[] {outer, outer, outer, outer, inner, inner, inner, inner}
                             : new float[] {inner, inner, inner, inner, outer, outer, outer, outer};
                     Path p = new Path();
                     p.addRoundRect(box, corners, Path.Direction.CW);
                     paint.setColor(skin.card);
                     canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(0.9f * d);
+                    paint.setColor(skin.dark() ? 0x26FFFFFF : 0x16000000);
+                    canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.FILL);
                 }
                 float cy = (top + bottom) / 2f;
-                int ink = glass ? 0xFFFFFFFF : skin.text;
+                int ink = (glass || fluent) ? 0xFFF5F7FF : skin.text;
                 // the icon
-                paint.setColor(glass ? 0x88FFFFFF : fluent ? accent : Expressive.mix(skin.card, accent, 0.3f));
-                if (fluent) {
-                    box.set(left + 7 * d, cy - 5 * d, left + 17 * d, cy + 5 * d);
-                    canvas.drawRoundRect(box, 2 * d, 2 * d, paint);
-                } else {
-                    canvas.drawCircle(left + 13 * d, cy, 7 * d, paint);
-                }
+                paint.setColor(glass ? 0x99FFFFFF : fluent ? (accent & 0xFFFFFF) | 0xCC000000 : Expressive.mix(skin.card, accent, 0.34f));
+                canvas.drawCircle(left + 13 * d, cy, 7 * d, paint);
                 // two lines of words
                 paint.setColor((ink & 0xFFFFFF) | 0xCC000000);
                 box.set(left + 25 * d, cy - 5 * d, right - 34 * d, cy - 2 * d);
@@ -853,30 +850,21 @@ final class SettingsArt {
                 canvas.drawRoundRect(box, 2 * d, 2 * d, paint);
                 // the switch, on in the first row
                 boolean on = row == 0;
-                float sw = fluent ? 18 * d : 22 * d, sh = fluent ? 9 * d : 13 * d;
+                float sw = 22 * d, sh = 13 * d;
                 box.set(right - 6 * d - sw, cy - sh / 2f, right - 6 * d, cy + sh / 2f);
-                if (glass) {
-                    paint.setColor(on ? (accent & 0xFFFFFF) | 0xE6000000 : 0x55FFFFFF);
-                    canvas.drawRoundRect(box, sh / 2f, sh / 2f, paint);
-                    paint.setColor(0xFFFFFFFF);
-                    float tx = on ? box.right - sh * 0.62f : box.left + sh * 0.62f;
-                    box.set(tx - sh * 0.62f, box.top + d, tx + sh * 0.62f, box.bottom - d);
+                if (on) {
+                    paint.setColor(accent);
                     canvas.drawRoundRect(box, sh / 2f, sh / 2f, paint);
                 } else {
-                    if (on) {
-                        paint.setColor(accent);
-                        canvas.drawRoundRect(box, sh / 2f, sh / 2f, paint);
-                    } else {
-                        paint.setStyle(Paint.Style.STROKE);
-                        paint.setStrokeWidth(fluent ? d : 1.5f * d);
-                        paint.setColor(skin.muted());
-                        canvas.drawRoundRect(box, sh / 2f, sh / 2f, paint);
-                        paint.setStyle(Paint.Style.FILL);
-                    }
-                    float r = fluent ? 2.6f * d : (on ? 4.6f * d : 3f * d);
-                    paint.setColor(on ? 0xFFFFFFFF : skin.muted());
-                    canvas.drawCircle(on ? box.right - sh / 2f : box.left + sh / 2f, cy, r, paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(1.3f * d);
+                    paint.setColor(glass || fluent ? 0x66FFFFFF : skin.muted());
+                    canvas.drawRoundRect(box, sh / 2f, sh / 2f, paint);
+                    paint.setStyle(Paint.Style.FILL);
                 }
+                float r = on ? 4.6f * d : 3.2f * d;
+                paint.setColor(on ? 0xFFFFFFFF : (glass || fluent ? 0x99FFFFFF : skin.muted()));
+                canvas.drawCircle(on ? box.right - sh / 2f : box.left + sh / 2f, cy, r, paint);
             }
         }
     }

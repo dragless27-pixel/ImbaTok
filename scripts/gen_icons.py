@@ -177,12 +177,27 @@ def make_gradient_bg(size: int, top_rgb: Tuple[int, int, int], bot_rgb: Tuple[in
     return bg
 
 
+def extract_from_launcher() -> Tuple[Image.Image, Image.Image, Image.Image]:
+    """Fallback glyph extractor using repo-checked classic/light/amoled foreground layers."""
+    launcher_dir = os.path.join(ROOT, "icons", "launcher")
+    with Image.open(os.path.join(launcher_dir, "classic_fg.png")) as im:
+        color = im.convert("RGBA")
+    with Image.open(os.path.join(launcher_dir, "amoled_fg.png")) as im:
+        white = im.convert("RGBA")
+    with Image.open(os.path.join(launcher_dir, "light_fg.png")) as im:
+        dark = im.convert("RGBA")
+    bbox = color.getchannel("A").point(lambda a: 255 if a > 20 else 0).getbbox()
+    if bbox is None:
+        raise RuntimeError("Existing classic_fg.png alpha is empty")
+    return color.crop(bbox), white.crop(bbox), dark.crop(bbox)
+
+
 def main() -> None:
     src_path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_SRC
-    if not os.path.isfile(src_path):
-        raise FileNotFoundError("Source icon not found: " + src_path)
-
-    glyph_color, glyph_white, glyph_dark = extract_glyphs(src_path)
+    if os.path.isfile(src_path):
+        glyph_color, glyph_white, glyph_dark = extract_glyphs(src_path)
+    else:
+        glyph_color, glyph_white, glyph_dark = extract_from_launcher()
     print(f"Extracted tight glyph: {glyph_color.size}")
 
     SZ = 432
@@ -202,7 +217,7 @@ def main() -> None:
     bg_light = make_glow_bg(SZ, (246, 245, 250), (165, 110, 245, 34))
     # 3. Material You Dynamic
     bg_m3 = make_glow_bg(SZ, (48, 36, 74), (155, 120, 255, 65))
-    # 4. Liquid Glass (exact symmetric glass plate under centered glyph)
+    # 4. Liquid Glass (glass plate on opaque background layer so foreground stays inside 66/108dp safe zone)
     bg_glass = make_gradient_bg(SZ, (24, 30, 48), (12, 14, 22))
     glass_plate = Image.new("RGBA", (SZ, SZ), (0, 0, 0, 0))
     pad = int(round(SZ * 0.14))
@@ -213,7 +228,8 @@ def main() -> None:
         outline=(255, 255, 255, 130),
         width=4,
     )
-    fg_glass = Image.alpha_composite(glass_plate, fg_neon)
+    bg_glass = Image.alpha_composite(bg_glass, glass_plate)
+    fg_glass = fg_neon
     assert_centered(fg_glass, "liquid_glass_fg")
 
     # 5. AMOLED Black

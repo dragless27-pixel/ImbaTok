@@ -129,11 +129,13 @@ final class Expressive {
      */
     static final class Tile extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final RectF box = new RectF();
         private final float[] radii = new float[8];
         private final boolean mask;
         private final boolean animate;
+        private final int baseColour;
         private float top, bottom, pressedRadius;
         private float press;
         private boolean down;
@@ -145,7 +147,9 @@ final class Expressive {
             this.pressedRadius = pressedRadius;
             this.mask = mask;
             this.animate = animate;
+            this.baseColour = colour;
             paint.setColor(colour);
+            edge.setStyle(Paint.Style.STROKE);
         }
 
         @Override
@@ -208,13 +212,22 @@ final class Expressive {
             radii[4] = radii[5] = radii[6] = radii[7] = c[1];
             path.reset();
             path.addRoundRect(box, radii, Path.Direction.CW);
-            // the Vice City theme: a card is the sunset a shade deeper, not a flat colour
+            // Depth Bento (One UI 7): continuous corners + soft top inner glow & subtle edge
             if (!mask) {
                 android.graphics.Shader sky = ViceGradient.cardShader(Design.owner(this));
                 paint.setShader(sky);
                 if (sky != null) paint.setAlpha(255);
             }
             canvas.drawPath(path, paint);
+            if (!mask) {
+                boolean dark = NavBar.bright(baseColour | 0xFF000000) < 0.5f;
+                edge.setStrokeWidth(Math.max(1f, bounds.height() * 0.015f));
+                edge.setShader(new android.graphics.LinearGradient(box.left, box.top, box.left, box.bottom,
+                        dark ? 0x24FFFFFF : 0x16000000, dark ? 0x0AFFFFFF : 0x08000000,
+                        android.graphics.Shader.TileMode.CLAMP));
+                canvas.drawPath(path, edge);
+                edge.setShader(null);
+            }
         }
 
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }

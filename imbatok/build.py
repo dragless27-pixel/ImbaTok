@@ -58,7 +58,7 @@ LABEL = "ImbaTok"
 # TikTok's settings -- but an activity still wants a label: it is what the
 # recents card and any "open with" list show.
 SETTINGS_LABEL = "ImbaTok settings"
-SETTINGS_THEME = "Theme_DeviceDefault_Light_NoActionBar"
+SETTINGS_THEME = "Theme_DeviceDefault_NoActionBar"
 
 # what a renamed provider authority ends in, so two mods of the same app can
 # sit on one phone without the installer refusing the second
@@ -652,8 +652,9 @@ class Build:
 
     # --------------------------------------------------------- the icons
 
-    #: Additional aliases shown after the built-in ImbaTok Classic default entry (total 6 icons)
+    #: All 6 shipped adaptive icons (classic first as the default look)
     ICONS = [
+        ("classic", "ImbaTok Classic"),
         ("light", "ImbaTok Light"),
         ("material_you", "Material You Dynamic"),
         ("liquid_glass", "Liquid Glass"),
@@ -743,7 +744,9 @@ class Build:
         self.detail("%d icons to choose from" % len(rows))
 
     def add_icon_choices(self, apk: Apk, arsc: Arsc, manifest: Axml):
-        """Put the 5 additional adaptive icons (+ Classic default) in the apk, single package 0x30, and manifest."""
+        """Put all 6 adaptive icons in package 0x30 and bind <application> + all aliases cleanly."""
+        import io as _io
+        from PIL import Image
         from . import vector as vector_module
         entry, target = manifest_module.launcher_entry(manifest)
         label = LABEL
@@ -752,18 +755,30 @@ class Build:
         adaptive_entries = []
         layer_idx = 0
         for index, (key, _label) in enumerate(self.ICONS):
-            legacy_path = "res/imbatok/%s.png" % key
-            with open(self._icon_files()[index], "rb") as handle:
-                apk.add(legacy_path, handle.read())
+            # Only a 48px mdpi rounded PNG fallback in mipmap (no xxxhdpi square PNG!)
+            legacy_path = "res/imbatok/%s_mdpi.png" % key
+            with Image.open(self._icon_files()[index]) as im:
+                buf = _io.BytesIO()
+                im.convert("RGBA").resize((48, 48), Image.LANCZOS).save(buf, "PNG", optimize=True)
+                apk.add(legacy_path, buf.getvalue())
 
-            bg_path = "res/imbatok/%s_bg.png" % key
-            fg_path = "res/imbatok/%s_fg.png" % key
-            mono_path = "res/imbatok/%s_mono.png" % key
-            for suffix, path_in_apk in (("_bg.png", bg_path), ("_fg.png", fg_path), ("_mono.png", mono_path)):
+            if key == "amoled":
+                # Solid 108dp #FF000000 vector background prevents SplashScreen bitmap stretch on launch
+                bg_path = "res/imbatok/amoled_bg.xml"
+                apk.add(bg_path, vector_module.build(108, [(0xFF000000, "M0,0H108V108H0Z")]))
+                layer_entries.append(("ic_imbatok_amoled_bg", bg_path, True))
+            else:
+                bg_path = "res/imbatok/%s_bg.png" % key
+                with open(os.path.join(self.root, "icons", "launcher", key + "_bg.png"), "rb") as handle:
+                    apk.add(bg_path, handle.read())
+                layer_entries.append(("ic_imbatok_" + key + "_bg", bg_path, False))
+
+            for suffix in ("_fg.png", "_mono.png"):
+                path_in_apk = "res/imbatok/%s%s" % (key, suffix)
                 src_layer = os.path.join(self.root, "icons", "launcher", key + suffix)
                 with open(src_layer, "rb") as handle:
                     apk.add(path_in_apk, handle.read())
-                layer_entries.append(("ic_imbatok_" + key + suffix[:-4], path_in_apk))
+                layer_entries.append(("ic_imbatok_" + key + suffix[:-4], path_in_apk, False))
 
             bg_id = (self.ICON_PACKAGE << 24) | (1 << 16) | layer_idx
             fg_id = (self.ICON_PACKAGE << 24) | (1 << 16) | (layer_idx + 1)
@@ -780,13 +795,17 @@ class Build:
         self.detail("%d adaptive icons added to package 0x%02X (single-package layout)"
                     % (len(adaptive_entries), self.ICON_PACKAGE))
 
+        # Bind <application> & TikTok's default launcher entry to package 0x30's Classic anydpi-v26 XML
+        classic_res_id = (self.ICON_PACKAGE << 24) | (2 << 16) | 0
+        manifest_module.set_app_icons(manifest, classic_res_id)
+
         for index, (key, name) in enumerate(self.ICONS):
             res_id = (self.ICON_PACKAGE << 24) | (2 << 16) | index
             manifest_module.add_icon_alias(
                 manifest, "%s%d" % (self.ICON_ALIAS, index), target, res_id,
                 label, enabled=False)
-        self.detail("%d launcher entries declared, all off but %s"
-                    % (len(self.ICONS), entry.rsplit(".", 1)[-1]))
+        self.detail("%d launcher entries declared, default %s -> 0x%08X"
+                    % (len(self.ICONS), entry.rsplit(".", 1)[-1], classic_res_id))
         return extended
 
     WIDGET = PACKAGE + ".CatWidget"

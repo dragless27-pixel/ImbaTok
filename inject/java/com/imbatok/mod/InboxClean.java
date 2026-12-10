@@ -31,7 +31,7 @@ final class InboxClean {
     }
 
     static boolean on(String key) {
-        // 2.2.2: picking what to hide in the inbox is gone; it all shows again
+        if (SUGGESTED.equals(key)) return Feed.hides(Feed.KEY_SUGGESTIONS);
         return false;
     }
 

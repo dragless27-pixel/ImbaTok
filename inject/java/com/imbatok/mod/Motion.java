@@ -45,19 +45,16 @@ final class Motion {
         if(!enabled(view.getContext()))return;
         view.setAlpha(0.65f);view.animate().alpha(1f).setDuration(140L).start();
     }
-    /** Smooth single crossfade + gentle slide without jarring double alpha jump. */
+    /** Smooth single transition without blanking the container to expose a flash frame. */
     static void navigate(android.view.View view,float direction,Runnable replace) {
         view.animate().withEndAction(null).cancel();
         if(!enabled(view.getContext())){view.setAlpha(1f);view.setTranslationX(0f);replace.run();return;}
-        float shift = direction * 10 * view.getResources().getDisplayMetrics().density;
-        view.animate().alpha(0f).translationX(-shift * 0.4f)
-                .setDuration(75L).withEndAction(() -> {
-                    replace.run();
-                    view.setAlpha(0f);
-                    view.setTranslationX(shift);
-                    view.animate().alpha(1f).translationX(0f).setDuration(150L)
-                            .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-                }).start();
+        float shift = direction * 14 * view.getResources().getDisplayMetrics().density;
+        replace.run();
+        view.setAlpha(0.72f);
+        view.setTranslationX(shift);
+        view.animate().alpha(1f).translationX(0f).setDuration(170L)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     /** Section navigation has one short directional transition, never per-row delays. */

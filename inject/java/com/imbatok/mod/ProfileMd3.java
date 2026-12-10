@@ -36,14 +36,39 @@ final class ProfileMd3 {
     private static final int ORDER = 0x7e0c05a0, ACTIONS = 0x7e0c05a2, CHIP = 0x7e0c05a3,
             LOOK = 0x7e0c05a4, BUTTON_ROLE = 0x7e0c05a6, TINT = 0x7e0c05a7;
 
+    /** Hide or clean any injected profile action bar ("Изменить / Поделиться") when leaving the profile activity/screen. */
+    static void onActivityPaused(android.app.Activity activity) {
+        if (activity == null) return;
+        for (java.util.Map.Entry<ViewGroup, Palette> entry : palettes.entrySet()) {
+            ViewGroup column = entry.getKey();
+            Palette p = entry.getValue();
+            if (column == null || p == null) continue;
+            View act = p.actions == null ? null : p.actions.get();
+            if (act != null && (!column.isAttachedToWindow() || !column.isShown()
+                    || column.getContext() == activity || activity.getWindow() == null
+                    || column.getRootView() == activity.getWindow().getDecorView())) {
+                act.setVisibility(View.GONE);
+            }
+        }
+    }
+
     /** The column of a profile, put in order (or back in TikTok's order when `on` is false). */
     static void column(ViewGroup column, boolean on, int headId, int editId, int handleId, int collegeId, int tabsId) {
         try {
             if (on) {
+                if (!column.isAttachedToWindow()) return;
                 // asked on every layout of the screen; arranging moves views, which lays the
                 // screen out again: done only when TikTok has changed the column since
                 int before = shape(column);
-                if (Integer.valueOf(before).equals(column.getTag(ARRANGED))) return;
+                if (Integer.valueOf(before).equals(column.getTag(ARRANGED))) {
+                    Palette p = palettes.get(column);
+                    View act = p != null && p.actions != null ? p.actions.get() : null;
+                    if (act != null) {
+                        int wantVis = column.isShown() ? View.VISIBLE : View.GONE;
+                        if (act.getVisibility() != wantVis) act.setVisibility(wantVis);
+                    }
+                    return;
+                }
                 ProfileHead.prepare(column, headId);
                 arrange(column, headId, editId, handleId, collegeId, tabsId);
                 column.setTag(ARRANGED, shape(column));

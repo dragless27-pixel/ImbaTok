@@ -195,13 +195,21 @@ final class InboxMd3 {
                     seen[kind] = true;
                     targets[kind] = new Target(list, row, block, kind);
                 }
-                if (named(block, "user_name") != null) { inSuggestionsSection = false; chat(block); }
-                else if (row == null) {
-                    String rowText = words(block).toLowerCase(Locale.ROOT);
-                    if (isSuggestionRowText(rowText)) inSuggestionsSection = true;
-                    else if (kind >= 0) inSuggestionsSection = false;
-                    boolean hideBlock = hideSugg && (inSuggestionsSection || isSuggestionBlock(block, rowText));
-                    collapseSuggestionBlock(block, hideBlock);
+                String rowText = allWords(block, 0).toLowerCase(Locale.ROOT);
+                boolean isHeader = row == null && isSuggestionRowText(rowText);
+                boolean isRealChat = named(block, "w0w") != null;
+                boolean isUserNode = named(block, "user_name") != null;
+                if (isHeader) {
+                    inSuggestionsSection = true;
+                    collapseSuggestionBlock(block, hideSugg);
+                } else if (isSuggestionBlock(block, rowText) || (hideSugg && inSuggestionsSection && !isRealChat)) {
+                    collapseSuggestionBlock(block, hideSugg);
+                } else if (isUserNode) {
+                    inSuggestionsSection = false;
+                    chat(block);
+                } else if (row == null) {
+                    if (kind >= 0) inSuggestionsSection = false;
+                    collapseSuggestionBlock(block, false);
                 }
                 HorizontalScrollView strip = scroller(block, 0);
                 if (strip != null && block.isShown() && named(block, "user_name") == null && block instanceof ViewGroup) filter = (ViewGroup) block;
@@ -647,14 +655,33 @@ final class InboxMd3 {
         }catch(Throwable ignored){return "";}
     }
     private static String words(View view){if(view instanceof TextView){CharSequence text=((TextView)view).getText();return text==null?"":text.toString().trim();}if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){String text=words(group.getChildAt(i));if(!text.isEmpty())return text;}}return "";}
+    private static String allWords(View view, int depth){
+        if(view==null||depth>6)return "";
+        if(view instanceof TextView){CharSequence text=((TextView)view).getText();return text==null?"":text.toString().trim();}
+        if(view instanceof ViewGroup){
+            StringBuilder sb=new StringBuilder();
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                String part=allWords(group.getChildAt(i),depth+1);
+                if(!part.isEmpty()){if(sb.length()>0)sb.append(' ');sb.append(part);}
+            }
+            return sb.toString();
+        }
+        return "";
+    }
     private static boolean isSuggestionRowText(String t){
-        return t.contains("вам может понравиться") || t.contains("suggested accounts")
-                || t.contains("рекомендации аккаунтов") || t.contains("вам можуть сподобатися");
+        return t.contains("вам может понравиться") || t.contains("рекомендуемые аккаунты")
+                || t.contains("рекомендации аккаунтов") || t.contains("предложенные аккаунты")
+                || t.contains("вы можете знать") || t.contains("suggested accounts")
+                || t.contains("accounts you may like") || t.contains("you may like")
+                || t.contains("people you may know") || t.contains("find friends")
+                || t.contains("рекомендовані акаунти") || t.contains("вам можуть сподобатися");
     }
     private static boolean isSuggestionBlock(View block, String rowText){
         if(isSuggestionRowText(rowText))return true;
         String n=viewName(block);
-        if(n.contains("recommend_user") || n.contains("suggested_account") || n.contains("find_friends"))return true;
+        if(n.contains("recommend_user") || n.contains("suggested_account") || n.contains("find_friends")
+                || n.contains("suggest_user") || n.contains("relation_recommend"))return true;
         return Boolean.TRUE.equals(block.getTag(SUGG_COLLAPSED));
     }
     private static void collapseSuggestionBlock(View block, boolean hide){
@@ -768,7 +795,7 @@ final class InboxMd3 {
         }
         if(feedHidesMethod!=null){
             try{
-                Object v=feedHidesMethod.invoke(null,"feed_hide_suggestions");
+                Object v=feedHidesMethod.invoke(null,"hide_suggestions");
                 return v instanceof Boolean&&(Boolean)v;
             }catch(Throwable ignored){}
         }

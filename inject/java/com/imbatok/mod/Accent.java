@@ -57,7 +57,8 @@ public final class Accent {
      */
     public static final int TIKTOK = 0xFFFE2C55;
 
-    /** What this apk was built with: the colour before anyone chooses another. */
+    /** ImbaTok signature neon-violet default accent, overridden by --accent or user choice. */
+    public static final int DEFAULT_ACCENT = 0xFF7C5CFF;
     public static final int BUILT_WITH = Baked.ACCENT;
 
     public static final String KEY = "accent";
@@ -71,8 +72,8 @@ public final class Accent {
     public static final String KEY_MATERIAL = "accent_material";
 
     /** iso-style names are not needed here; the label is the colour itself. */
-    /** Material tonal accents; Android 12+ contributes the wallpaper palette. */
-    public static final int[] PALETTE={0xFF6750A4,0xFF0B57D0,0xFF006A6A,0xFF146C2E,0xFF8B5000,0xFFB3261E,0xFF984061};
+    /** Modern high-contrast ImbaTok accents; Android 12+ wallpaper palette remains opt-in. */
+    public static final int[] PALETTE={0xFF7C5CFF,0xFF3B82F6,0xFFFF4FD8,0xFF06B6D4,0xFF10B981,0xFFF59E0B,0xFFEF4444};
     public static int[] palette(){return PALETTE.clone();}
     static int custom(){SharedPreferences p=prefs();return p==null?0:p.getInt("accent_custom",0);}
     static void setCustom(int colour){SharedPreferences p=prefs();if(p!=null)p.edit().putInt("accent_custom",colour).apply();set(colour);}
@@ -103,21 +104,22 @@ public final class Accent {
     public static int colour() {
         int known = cached;
         if (known != 0) return known;
+        int fallback = BUILT_WITH != TIKTOK ? BUILT_WITH : DEFAULT_ACCENT;
         SharedPreferences prefs = prefs();
-        if (prefs == null) return BUILT_WITH;  // too early to know; do not cache it
+        if (prefs == null) return fallback;  // too early to know; do not cache it
         int chosen = 0;
         try {
             if (follows(prefs)) chosen = fromWallpaper();
-            if (chosen == 0) chosen = prefs.getInt(KEY, BUILT_WITH);
+            if (chosen == 0) chosen = prefs.getInt(KEY, fallback);
         } catch (Throwable ignored) {
         }
-        if (chosen == 0) chosen = BUILT_WITH;
+        if (chosen == 0) chosen = fallback;
         cached = chosen;
         return chosen;
     }
 
     private static boolean follows(SharedPreferences prefs) {
-        return prefs.getBoolean(KEY_MATERIAL, !prefs.contains(KEY));
+        return prefs.getBoolean(KEY_MATERIAL, false);
     }
 
     /** Whether the accent in use is the wallpaper's. False on a phone that has none. */

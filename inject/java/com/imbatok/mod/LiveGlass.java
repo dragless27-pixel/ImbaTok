@@ -28,7 +28,7 @@ import java.util.WeakHashMap;
  */
 final class LiveGlass {
 
-    /** Telegram's shader: a rounded rectangle with a bevel that refracts what is under it. */
+    /** Refractive Liquid Glass shader: rounded bevel with dispersion, refraction and specular edge. */
     private static final String SHADER = "uniform shader img;\n"
             + "uniform float2 resolution;uniform float2 center;uniform float2 size;uniform float4 radius;\n"
             + "uniform float thickness;uniform float refract_index;uniform float refract_intensity;\n"
@@ -38,17 +38,33 @@ final class LiveGlass {
             + "half4 srcOver(half4 src,half4 dst){half3 o=(src.rgb+dst.rgb*(1.0-src.a));"
             + "float a=src.a+(1.0-src.a)*dst.a;return half4(o,a);}\n"
             + "half4 main(in float2 fragCoord){half2 p=fragCoord-center;half sd=sdfRect(p,radius);half2 uv=fragCoord;"
+            + "half2 disp=half2(0.0,0.0);half spec=0.0;"
             + "if(sd<0.0){half sdX=sdfRect(p+half2(1.0,0.0),radius);half sdY=sdfRect(p+half2(0.0,1.0),radius);"
             + "half n_cos=max(thickness+sd,0.0)/thickness;half n_cos2=n_cos*n_cos;half n_sin=sqrt(1.0-n_cos2);"
             + "half3 normal=normalize(half3((sdX-sd)*n_cos,(sdY-sd)*n_cos,n_sin));"
             + "half3 refract_vec=refract(half3(0.0,0.0,-1.0),normal,1.0/refract_index);"
             + "half h=sd<-thickness?thickness:sqrt(sd*(-2.0*thickness-sd));"
             + "half refract_length=(h+8.0*thickness)/-refract_vec.z;"
-            + "uv+=refract_vec.xy*refract_length*refract_intensity;}"
-            + "return srcOver(half4(foreground_color_premultiplied),img.eval(uv));}\n";
+            + "disp=refract_vec.xy*refract_length*refract_intensity;"
+            + "uv+=disp;"
+            + "half bevelBand=smoothstep(-thickness,0.0,sd);"
+            + "spec=bevelBand*max(0.0,-dot(normal.xy,half2(0.7071,0.7071)))*0.18;}"
+            + "half4 base=img.eval(uv);"
+            + "half rC=img.eval(uv+disp*0.08).r;half bC=img.eval(uv-disp*0.08).b;"
+            + "half4 refracted=half4(mix(base.r,rC,0.55),base.g,mix(base.b,bC,0.55),base.a);"
+            + "half4 tinted=srcOver(half4(foreground_color_premultiplied),refracted);"
+            + "return half4(min(half3(1.0),tinted.rgb+half3(spec)),tinted.a);}\n";
 
     static boolean available() {
-        return !PerformanceMode.isUltraOpt() && android.os.Build.VERSION.SDK_INT >= 31;
+        return android.os.Build.VERSION.SDK_INT >= 31;
+    }
+
+    static boolean isFastScrolling(View view) {
+        if (view == null) return false;
+        View root = view.getRootView();
+        Watcher watcher = root == null ? null : ROOTS.get(root);
+        return watcher != null && watcher.lastScrollAt != 0L
+                && android.os.SystemClock.uptimeMillis() - watcher.lastScrollAt < 140L;
     }
 
     private final RenderNode source = new RenderNode("imbatok-glass-under");
@@ -71,7 +87,8 @@ final class LiveGlass {
         if (root == null || root == view) return false;
         watch(root, view);
         float density = view.getResources().getDisplayMetrics().density;
-        float blur = Math.max(2f, Design.style().blur * 2.2f) * density;
+        boolean fastScrollOpt = PerformanceMode.isUltraOpt() && isFastScrolling(view) && source.hasDisplayList();
+        float blur = Math.max(2f, Design.style().blur * (fastScrollOpt ? 0.9f : 2.2f)) * density;
         int margin = Math.round(blur * 2f + 16f * density);
         int sw = Math.round(w) + 2 * margin, sh = Math.round(h) + 2 * margin;
 
@@ -80,23 +97,14 @@ final class LiveGlass {
         long now = android.os.SystemClock.uptimeMillis();
         Watcher watcher = ROOTS.get(root);
         int generation = watcher == null ? 0 : watcher.generation;
-        // What is under the glass is recorded again only when the screen has moved or been laid
-        // out, or twice a second: the pictures in it (a video, a list's rows) are references to
-        // the views' own render nodes and stay live without it. Recording it on every frame was
-        // the lag of the first version.
         boolean moved = !source.hasDisplayList() || sw != recordedW || sh != recordedH
                 || Math.abs(gx - recordedX) > .5f || Math.abs(gy - recordedY) > .5f;
-        // Something somewhere in the window scrolled or was laid out. A list scrolling under
-        // the comments' field, a carousel of photos, the feed under its buttons: that is every
-        // frame, for every piece of glass in the window. Each piece takes it at most every
-        // `spacing` ms (longer for a piece whose recordings come out slow), and once more
-        // after it has settled, so the last picture is the right one.
         boolean due = generation != recordedGeneration || now - recordedAt > 500L;
-        boolean stale = moved || (due && now - recordedAt >= spacing);
-        if (!stale && due && !settlePosted) {
+        boolean stale = moved || (!fastScrollOpt && due && now - recordedAt >= spacing);
+        if (!stale && (due || fastScrollOpt) && !settlePosted) {
             settlePosted = true;
             final View again = view;
-            view.postOnAnimationDelayed(() -> { settlePosted = false; again.invalidate(); }, spacing);
+            view.postOnAnimationDelayed(() -> { settlePosted = false; again.invalidate(); }, fastScrollOpt ? 130L : spacing);
         }
         if (recordingDepth > 0) {
             // drawn inside another glass's recording: what it showed last, no new recording
@@ -673,6 +681,7 @@ final class LiveGlass {
     private static final class Watcher implements ViewTreeObserver.OnGlobalLayoutListener, ViewTreeObserver.OnScrollChangedListener {
         final WeakHashMap<View, Boolean> glass = new WeakHashMap<>();
         int generation;
+        volatile long lastScrollAt;
 
         private final Media media = new Media();
 
@@ -683,7 +692,10 @@ final class LiveGlass {
 
         @Override public void onGlobalLayout() { changed(); }
 
-        @Override public void onScrollChanged() { changed(); }
+        @Override public void onScrollChanged() {
+            lastScrollAt = android.os.SystemClock.uptimeMillis();
+            changed();
+        }
 
         void changed() {
             if (!Design.frosted()) return;

@@ -59,13 +59,24 @@ def min_sdk(axml: Axml, fallback: int = 21) -> int:
 
 def icon_ids(axml: Axml) -> List[int]:
     """The resource ids the launcher will actually draw, without duplicates."""
-    app = application(axml)
     out = []
-    for name in ("icon", "roundIcon"):
-        attr = axml.attr(app, name)
-        if attr is not None and attr.kind == TYPE_REFERENCE and attr.data not in out:
-            out.append(attr.data)
+    nodes = [application(axml)] + launcher_elements(axml)
+    for node in nodes:
+        for name in ("icon", "roundIcon"):
+            attr = axml.attr(node, name)
+            if attr is not None and attr.kind == TYPE_REFERENCE and attr.data not in out:
+                out.append(attr.data)
     return out
+
+
+def set_app_icons(axml: Axml, icon: int) -> None:
+    """Point <application> and existing launcher entries at adaptive icon `icon` for both icon & roundIcon."""
+    app = application(axml)
+    axml.set_attr(app, "icon", TYPE_REFERENCE, icon)
+    axml.set_attr(app, "roundIcon", TYPE_REFERENCE, icon)
+    for node in launcher_elements(axml):
+        axml.set_attr(node, "icon", TYPE_REFERENCE, icon)
+        axml.set_attr(node, "roundIcon", TYPE_REFERENCE, icon)
 
 
 def launcher_elements(axml: Axml) -> List[Node]:

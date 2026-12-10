@@ -60,14 +60,13 @@ final class UiStyle {
         this.neutral = neutral; this.cardLift = cardLift;
     }
 
-    // Material 3 Expressive lists: each row its own tile, 2 between them, large outer
-    // corners and small inner ones (the way the phone's own settings look)
-    static final UiStyle MATERIAL = new UiStyle("md3", "Material 3", "", "", MD3, MD3,
-            24, 4, 28, 24, -1, 2, 1.45f, .24f, 1f, .065f, .003f, 0, 300, 1.6f, .985f, false, .045f);
-    static final UiStyle LIQUID = new UiStyle("glass", "Liquid Glass", "", "", GLASS, GLASS,
-            26, 6, 28, 24, -1, 0, 1.45f, .24f, 1f, .065f, .003f, 26, 300, 1.6f, 1.025f, false, .045f);
-    static final UiStyle ACRYLIC = new UiStyle("fluent", "Fluent", "", "", FLUENT, FLUENT,
-            8, 6, 8, 4, 8, 4, 1.15f, .24f, 0f, 0f, .003f, 4, 180, 0f, .995f, true, .075f);
+    // Three modern UI paradigms: Depth Bento (One UI 7), Liquid Glass (iOS 26), Spatial Dark (VisionOS)
+    static final UiStyle MATERIAL = new UiStyle("md3", "Depth Bento (One UI 7)", "", "", MD3, MD3,
+            26, 12, 28, 22, -1, 6, 1.45f, .24f, 1f, .065f, .003f, 0, 300, 1.6f, .985f, false, .06f);
+    static final UiStyle LIQUID = new UiStyle("glass", "Liquid Glass (iOS 26)", "", "", GLASS, GLASS,
+            26, 8, 28, 24, -1, 4, 1.6f, .24f, 1.15f, .075f, .003f, 26, 300, 1.6f, 1.025f, false, .05f);
+    static final UiStyle ACRYLIC = new UiStyle("fluent", "Spatial Dark (VisionOS)", "", "", FLUENT, FLUENT,
+            22, 10, 24, 14, 20, 6, 1.4f, .36f, .85f, .04f, .004f, 14, 240, 1.2f, .992f, true, .07f);
 
     static UiStyle builtIn(int base) {
         return base == GLASS ? LIQUID : base == FLUENT ? ACRYLIC : MATERIAL;

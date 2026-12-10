@@ -542,8 +542,13 @@ class AccentSourceTest(unittest.TestCase):
                               "SettingsRow.java")
         with open(source, encoding="utf-8") as handle:
             java = handle.read()
-        self.assertIn("Launcher.preview(Launcher.DEFAULT)", java)
+        self.assertIn("new ImbaMiniLogo(", java)
         self.assertNotIn('glyph.setText("♪")', java)
+        logo = os.path.join(ROOT, "inject", "java", "com", "imbatok", "mod", "ImbaMiniLogo.java")
+        with open(logo, encoding="utf-8") as handle:
+            logo_java = handle.read()
+        self.assertIn("squircle", logo_java)
+        self.assertNotIn("prism", logo_java)
 
 
 class ProfileAnimationSourceTest(unittest.TestCase):

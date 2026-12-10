@@ -15,8 +15,8 @@ final class MaterialSeeds {
 
     private MaterialSeeds() {}
 
-    /** 0 is the wallpaper; the rest are seeds, mint first. */
-    static final int[] SEEDS = {0, 0xFF8DD1B0, 0xFF6750A4, 0xFF4285F4, 0xFF00897B, 0xFF43A047, 0xFFFBC02D,
+    /** 0 is the wallpaper; the rest are vibrant curated seeds, neon-violet & blue first. */
+    static final int[] SEEDS = {0, 0xFF7C5CFF, 0xFF3B82F6, 0xFFFF4FD8, 0xFF06B6D4, 0xFF10B981, 0xFFFBC02D,
             0xFFFB8C00, 0xFFE53935, 0xFFD81B60, 0xFF8E24AA, 0xFF6D4C41, 0xFF546E7A};
 
     private static final String KEY = "md3_seed";

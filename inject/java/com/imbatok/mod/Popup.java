@@ -32,6 +32,16 @@ public final class Popup {
 
     private Popup() {}
 
+    private static java.lang.ref.WeakReference<Dialog> activePopup = new java.lang.ref.WeakReference<>(null);
+
+    static void dismissCurrent() {
+        Dialog d = activePopup.get();
+        if (d != null && d.isShowing()) {
+            try { d.dismiss(); } catch (Throwable ignored) {}
+        }
+        activePopup = new java.lang.ref.WeakReference<>(null);
+    }
+
     public static void show(Context context, String message) {
         show(context, null, message);
     }
@@ -84,6 +94,8 @@ public final class Popup {
 
             dialog.setContentView(card);
             dialog.setCanceledOnTouchOutside(true);
+            dismissCurrent();
+            activePopup = new java.lang.ref.WeakReference<>(dialog);
             dialog.show();
 
             if (window != null) {
@@ -124,6 +136,8 @@ public final class Popup {
 
             dialog.setContentView(card);
             dialog.setCanceledOnTouchOutside(true);
+            dismissCurrent();
+            activePopup = new java.lang.ref.WeakReference<>(dialog);
             dialog.show();
 
             if (window != null) {
@@ -221,6 +235,8 @@ public final class Popup {
 
             dialog.setContentView(card);
             dialog.setCanceledOnTouchOutside(true);
+            dismissCurrent();
+            activePopup = new java.lang.ref.WeakReference<>(dialog);
             dialog.show();
 
             if (window != null) {
@@ -496,6 +512,8 @@ public final class Popup {
 
             dialog.setContentView(card);
             dialog.setCanceledOnTouchOutside(true);
+            dismissCurrent();
+            activePopup = new java.lang.ref.WeakReference<>(dialog);
             dialog.show();
 
             if (window != null) {
@@ -708,6 +726,8 @@ public final class Popup {
 
             dialog.setContentView(card);
             dialog.setCanceledOnTouchOutside(true);
+            dismissCurrent();
+            activePopup = new java.lang.ref.WeakReference<>(dialog);
             dialog.show();
 
             if (window != null) {

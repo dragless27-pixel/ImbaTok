@@ -45,9 +45,11 @@ public final class Themes {
     /** Pure black for AMOLED screens, over TikTok's dark theme and over the mod's own. */
     public static final String KEY_AMOLED = "theme_amoled";
 
-    /** What the mod falls back to: TikTok's own dark, near enough. */
-    private static final int TEXT = 0xFFFFFFFF;
-    private static final int BACKGROUND = 0xFF121212;
+    /** Clean OLED Dark and Pure Crisp Light defaults (replacing dull mint defaults). */
+    private static final int TEXT = 0xFFF5F7FF;
+    private static final int BACKGROUND = 0xFF0A0B10;
+    private static final int LIGHT_TEXT = 0xFF10131C;
+    private static final int LIGHT_BACKGROUND = 0xFFF7F8FC;
 
     // ---------------------------------------------------------- the switches
 
@@ -194,8 +196,8 @@ public final class Themes {
         // was chosen -- but only where the phone has a palette to offer:
         // before Android 12 there is none, and a theme that is on by default
         // and paints nothing but its own fallback is worse than no theme.
-        boolean on = flag(KEY_ON, available());
-        boolean material = flag(KEY_MATERIAL, true);
+        boolean on = flag(KEY_ON, true);
+        boolean material = flag(KEY_MATERIAL, false);
         int chosenText = 0;
         int chosenBackground = 0;
         if (material) {
@@ -205,9 +207,9 @@ public final class Themes {
             chosenBackground = seed != 0 ? MaterialSeeds.neutral(seed, dark ? 10 : 95) : fromSystem(false);
         }
         if (chosenText == 0) chosenText = number(modeKey(KEY_TEXT, dark),
-                number(KEY_TEXT, dark ? TEXT : 0xFF161823));
+                number(KEY_TEXT, dark ? TEXT : LIGHT_TEXT));
         if (chosenBackground == 0) chosenBackground = number(modeKey(KEY_BACKGROUND, dark),
-                number(KEY_BACKGROUND, dark ? BACKGROUND : 0xFFFFFFFF));
+                number(KEY_BACKGROUND, dark ? BACKGROUND : LIGHT_BACKGROUND));
 
         int strength = number(KEY_STRENGTH, 100);
         if (strength < 0) strength = 0;

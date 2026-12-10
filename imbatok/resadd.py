@@ -32,8 +32,10 @@ TYPE_STRING = 0x03
 UTF8_FLAG = 1 << 8
 ACONFIGURATION_DENSITY = 0x0100
 ACONFIGURATION_VERSION = 0x0400
+DENSITY_MDPI = 160
 DENSITY_XXXHIGH = 640
 DENSITY_ANY = 0xFFFE
+NO_ENTRY32 = 0xFFFFFFFF
 
 
 def _existing_packages(data: bytes) -> Tuple[Set[int], Set[str]]:
@@ -150,9 +152,13 @@ def add_adaptive_package(data: bytes, package_id: int,
                          package_name: str = "imbatok") -> bytes:
     """Add drawable layers (0xPP01xxxx) and adaptive mipmaps (0xPP02xxxx) in ONE package.
 
-    Matching Android 17 aapt2 layout byte-for-byte ensures System Launcher resolves
-    <adaptive-icon> layer references inside the same package without cross-package
-    dynamic reference failures, and selects anydpi-v26 XML cleanly over legacy PNGs.
+    Matching Android 17 aapt2 layout cleanly:
+    - Vector XML layers (is_vector=True) go into the default (density=0) drawable config,
+      while raster PNG layers go into drawable-xxxhdpi. Sparse NO_ENTRY (0xFFFFFFFF) keeps
+      all drawable entry IDs contiguous and valid.
+    - Mipmap icons write only `mdpi` (48px rounded fallback) and `anydpi-v26` adaptive XML,
+      never shipping competing `xxxhdpi` square mipmap PNGs that launchers like MagicOS pick
+      instead of adaptive XML.
     """
     kind, header, _size = struct.unpack_from("<HHI", data, 0)
     if kind != RES_TABLE or not layer_entries or not adaptive_entries:
@@ -164,33 +170,47 @@ def add_adaptive_package(data: bytes, package_id: int,
         raise ValueError("duplicate package name %r in resources.arsc" % package_name)
     package_count = struct.unpack_from("<I", data, 8)[0]
 
-    layer_paths = [p for _n, p in layer_entries]
+    norm_layers = []
+    for item in layer_entries:
+        if len(item) == 2:
+            norm_layers.append((item[0], item[1], False))
+        else:
+            norm_layers.append((item[0], item[1], bool(item[2])))
+
+    layer_paths = [p for _n, p, _v in norm_layers]
     legacy_paths = [r[1] for r in adaptive_entries]
     xml_paths = [r[2] for r in adaptive_entries]
     all_paths = layer_paths + legacy_paths + xml_paths
     grown, first = _append_strings(data, header, all_paths)
 
-    nl = len(layer_entries)
+    nl = len(norm_layers)
     na = len(adaptive_entries)
     layer_str_idxs = list(range(first, first + nl))
     legacy_str_idxs = list(range(first + nl, first + nl + na))
     xml_str_idxs = list(range(first + nl + na, first + nl + 2 * na))
 
-    all_keys = [n for n, _p in layer_entries] + [r[0] for r in adaptive_entries]
+    all_keys = [n for n, _p, _v in norm_layers] + [r[0] for r in adaptive_entries]
     type_pool = _pool(["drawable", "mipmap"])
     key_pool = _pool(all_keys)
 
     body = type_pool + key_pool
-    # Type 1: drawable (xxxhdpi layers)
+    # Type 1: drawable — default config for vector XMLs (e.g. amoled_bg) + xxxhdpi for PNG layers
+    has_vectors = any(is_vec for _n, _p, is_vec in norm_layers)
     body += _spec(nl, flags=ACONFIGURATION_DENSITY, type_id=1)
-    body += _type(nl, layer_str_idxs, type_id=1,
-                  key_indexes=list(range(nl)), density=DENSITY_XXXHIGH, sdk=0)
-    # Type 2: mipmap (xxxhdpi legacy PNG fallback + anydpi-v26 adaptive XML)
+    if has_vectors:
+        vec_idxs: List[Optional[int]] = [layer_str_idxs[i] if norm_layers[i][2] else None for i in range(nl)]
+        png_idxs: List[Optional[int]] = [None if norm_layers[i][2] else layer_str_idxs[i] for i in range(nl)]
+        body += _type(nl, vec_idxs, type_id=1, key_indexes=list(range(nl)), density=0, sdk=0)
+        body += _type(nl, png_idxs, type_id=1, key_indexes=list(range(nl)), density=DENSITY_XXXHIGH, sdk=0)
+    else:
+        body += _type(nl, list(layer_str_idxs), type_id=1,
+                      key_indexes=list(range(nl)), density=DENSITY_XXXHIGH, sdk=0)
+    # Type 2: mipmap (mdpi 48px rounded PNG fallback ONLY + anydpi-v26 adaptive XML)
     mipmap_keys = list(range(nl, nl + na))
     body += _spec(na, flags=ACONFIGURATION_VERSION | ACONFIGURATION_DENSITY, type_id=2)
-    body += _type(na, legacy_str_idxs, type_id=2,
-                  key_indexes=mipmap_keys, density=DENSITY_XXXHIGH, sdk=0)
-    body += _type(na, xml_str_idxs, type_id=2,
+    body += _type(na, list(legacy_str_idxs), type_id=2,
+                  key_indexes=mipmap_keys, density=DENSITY_MDPI, sdk=0)
+    body += _type(na, list(xml_str_idxs), type_id=2,
                   key_indexes=mipmap_keys, density=DENSITY_ANY, sdk=26)
 
     header_size = 288
@@ -330,7 +350,7 @@ def _spec(count: int, flags: int = 0, type_id: int = 1) -> bytes:
     return bytes(out)
 
 
-def _type(count: int, string_indexes: List[int], sdk: int = 0,
+def _type(count: int, string_indexes: List[Optional[int]], sdk: int = 0,
           type_id: int = 1, key_indexes: Optional[List[int]] = None,
           density: int = 0) -> bytes:
     """One ResTable_type chunk matching Android aapt2 ResTable_config byte offsets."""
@@ -344,6 +364,9 @@ def _type(count: int, string_indexes: List[int], sdk: int = 0,
     entries = bytearray()
     offsets = bytearray()
     for pos, index in enumerate(string_indexes):
+        if index is None:
+            offsets.extend(struct.pack("<I", NO_ENTRY32))
+            continue
         key_idx = key_indexes[pos] if key_indexes is not None else pos
         offsets.extend(struct.pack("<I", len(entries)))
         entries.extend(struct.pack("<HHI", 8, 0, key_idx))   # size, flags, key

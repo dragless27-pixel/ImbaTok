@@ -57,6 +57,7 @@ public final class Dates {
     }
     /** Called only when TikTok selects a visible feed cell, never during prefetch. */
     public static void bindPost(Object holder,Object post) {
+        Heart.onPageSelected();
         VideoActions.selected(holder,post);
         try {
             final android.view.View view=(android.view.View)holder.getClass().getMethod("getContentView").invoke(holder);

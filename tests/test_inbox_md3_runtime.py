@@ -23,6 +23,7 @@ public RippleDrawable(Drawable d){super(new Drawable[]{d,new GradientDrawable()}
 public RippleDrawable(android.content.res.ColorStateList c,Drawable d,Drawable mask){super(new Drawable[]{d,mask});}}'''
 STUBS['android/text/TextUtils.java'] = 'package android.text;public class TextUtils{public enum TruncateAt{END}}'
 STUBS['android/view/Gravity.java'] = 'package android.view;public class Gravity{public static int START=3,END=5,CENTER=17,CENTER_VERTICAL=16,CENTER_HORIZONTAL=1,BOTTOM=80,TOP=48;}'
+STUBS['com/imbatok/mod/Feed.java'] = 'package com.imbatok.mod;class Feed{static boolean hideSuggestionsFlag;static boolean hides(String k){return "hide_suggestions".equals(k)&&hideSuggestionsFlag;}}'
 STUBS['android/view/View.java'] = STUBS['android/view/View.java'].replace('public static final int VISIBLE', '''
  public interface OnLayoutChangeListener{void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob);}
  private java.util.List<OnLayoutChangeListener> layouts=new java.util.ArrayList<>();private int minimum,minwidth,px,py,mw,mh;private float tx,ty,sx=1,sy=1;
@@ -60,6 +61,7 @@ static int nickname;static int forView(android.view.View view,int fallback){
 }}'''
 STUBS['com/imbatok/mod/Accent.java'] = '''package com.imbatok.mod;class Accent{
 static int colour(){return 0xff978fc3;}static int swap(int c){return c==0xfff13674?colour():c;}}'''
+STUBS['com/imbatok/mod/Feed.java'] = 'package com.imbatok.mod;class Feed{static boolean hideSuggestionsFlag;static boolean hides(String k){return "hide_suggestions".equals(k)&&hideSuggestionsFlag;}}'
 STUBS['android/view/View.java'] = STUBS['android/view/View.java'].replace(
     'public boolean isAttachedToWindow(){return true;}',
     'public boolean attached=true;public boolean isAttachedToWindow(){return attached;}')
@@ -196,6 +198,16 @@ public static void main(String[] args){
  ck(!singleCell.getClipChildren()&&!singleCell.getClipToPadding()&&!singleCell.getClipToOutline(),"story cell does not clip the avatar, note or frame at 96px");
  ck(own.getLayoutParams().width==92&&own.getLayoutParams().height==92&&own.getLeft()==22&&own.getTranslationX()==0,"fixing the container does not resize or shift the avatar");
  InboxMd3.list(singleList,false);ck(singleStrip.getLayoutParams().width==96&&singleStrip.getClipToOutline()&&singleCell.getClipChildren()&&singleCell.getClipToOutline(),"disabling the design restores native story bounds and clipping");
+ Feed.hideSuggestionsFlag=true;
+ LinearLayout suggList=new LinearLayout(c);suggList.setLayoutParams(new FrameLayout.LayoutParams(412,600));root.addView(suggList);
+ LinearLayout suggHeader=new LinearLayout(c);suggHeader.setLayoutParams(new LinearLayout.LayoutParams(-1,48));suggHeader.addView(text("","Рекомендуемые аккаунты"));
+ LinearLayout suggAccount=new LinearLayout(c);suggAccount.setLayoutParams(new LinearLayout.LayoutParams(-1,72));suggAccount.addView(text("user_name","Recommended Person"));suggAccount.addView(text("","Вам может понравиться"));
+ LinearLayout realDm=named(new LinearLayout(c),"w0w");realDm.setLayoutParams(new LinearLayout.LayoutParams(-1,72));realDm.addView(text("user_name","Friend"));realDm.addView(text("mv1","Hi!"));
+ suggList.addView(realDm);suggList.addView(suggHeader);suggList.addView(suggAccount);
+ InboxMd3.list(suggList,true);
+ ck(realDm.getVisibility()==View.VISIBLE,"real chat remains visible above suggestions");
+ ck(suggHeader.getVisibility()==View.GONE&&suggHeader.getLayoutParams().height==0,"suggestions header collapsed");
+ ck(suggAccount.getVisibility()==View.GONE&&suggAccount.getLayoutParams().height==0,"suggested account card with user_name collapsed");
  }
 }'''
 

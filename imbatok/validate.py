@@ -217,6 +217,17 @@ def validate_apk(apk_path: str, require_signature_block: bool = True) -> List[st
 
         # 4. Validate AndroidManifest.xml and activity-aliases
         manifest = Axml.parse(apk.read("AndroidManifest.xml"))
+        app_el = manifest.elements("application")
+        if app_el:
+            for attr_name in ("icon", "roundIcon"):
+                app_attr = manifest.attr(app_el[0], attr_name)
+                if app_attr is not None and app_attr.kind == TYPE_REFERENCE:
+                    pkg = (app_attr.data >> 24) & 0xFF
+                    if pkg in pkg_entries and app_attr.data not in pkg_entries[pkg]:
+                        raise RuntimeError(
+                            "<application> android:%s points to missing resource 0x%08X"
+                            % (attr_name, app_attr.data)
+                        )
         activities = set()
         seen_components: Set[str] = set()
         for act in manifest.elements("activity"):
@@ -243,13 +254,15 @@ def validate_apk(apk_path: str, require_signature_block: bool = True) -> List[st
             exp = manifest.attr(alias, "exported")
             if exp is None or exp.data == 0:
                 raise RuntimeError("<activity-alias> %s is not android:exported=true" % aname)
-            icon_attr = manifest.attr(alias, "icon")
-            if icon_attr is not None and icon_attr.kind == TYPE_REFERENCE:
+            for attr_name in ("icon", "roundIcon"):
+                icon_attr = manifest.attr(alias, attr_name)
+                if icon_attr is None or icon_attr.kind != TYPE_REFERENCE:
+                    raise RuntimeError("<activity-alias> %s is missing android:%s reference" % (aname, attr_name))
                 pkg = (icon_attr.data >> 24) & 0xFF
                 if pkg in pkg_entries and icon_attr.data not in pkg_entries[pkg]:
                     raise RuntimeError(
-                        "<activity-alias> %s points to missing icon resource 0x%08X"
-                        % (aname, icon_attr.data)
+                        "<activity-alias> %s android:%s points to missing icon resource 0x%08X"
+                        % (aname, attr_name, icon_attr.data)
                     )
         report.append("manifest ok (%d activities, %d activity-aliases)" % (len(activities), alias_count))
         return report

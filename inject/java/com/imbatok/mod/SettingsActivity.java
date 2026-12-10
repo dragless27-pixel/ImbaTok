@@ -192,8 +192,15 @@ public class SettingsActivity extends Activity {
     private final java.util.Map<String, View> sectionTargets =
             new java.util.HashMap<String, View>();
 
+    private Toast activeToast;
+
     @Override
     protected void onCreate(Bundle state) {
+        int immediateBg = Design.pageColour(this);
+        try {
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(immediateBg));
+            getWindow().getDecorView().setBackgroundColor(immediateBg);
+        } catch (Throwable ignored) {}
         super.onCreate(state);
         ImbaTok.attach(this);
         // drawn in what TikTok's own settings were last seen wearing, which is
@@ -610,12 +617,17 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onPause(){
         navigating=false;
+        if(activeToast!=null){activeToast.cancel();activeToast=null;}
+        Popup.dismissCurrent();
         if(column!=null){column.animate().withEndAction(null).cancel();column.setAlpha(1f);column.setTranslationX(0f);}
         super.onPause();
     }
 
     private void dressTheWindow() {
         try {
+            int bg = Design.pageColour(this);
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));
+            getWindow().getDecorView().setBackgroundColor(bg);
             getWindow().setStatusBarColor(skin.page);
             getWindow().setNavigationBarColor(skin.page);
             if (!skin.dark()) {
@@ -2890,14 +2902,16 @@ public class SettingsActivity extends Activity {
             M3Type.line(chip, 14, 0.1f);
             chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             chip.setGravity(Gravity.CENTER);
-            chip.setPadding(dp(16), 0, dp(16), 0);
+            chip.setSingleLine(true);
+            chip.setEllipsize(null);
+            chip.setPadding(dp(18), 0, dp(18), 0);
             all.add(chip);
             if (i == chosen) chosenChip = chip;
             chip.setOnClickListener(v -> {
                 paintChips(all, index);
                 picked.picked(index);
             });
-            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
             place.rightMargin = dp(8);
             strip.addView(chip, place);
         }
@@ -3213,7 +3227,7 @@ public class SettingsActivity extends Activity {
             LinearLayout chip = new LinearLayout(this);
             chip.setOrientation(LinearLayout.VERTICAL);
             chip.setGravity(Gravity.CENTER_HORIZONTAL);
-            chip.setPadding(dp(10), dp(10), dp(10), dp(8));
+            chip.setPadding(dp(12), dp(10), dp(12), dp(8));
             chip.setTag(shape);
             ImageView picture = new ImageView(this);
             picture.setTag("picture");
@@ -3224,10 +3238,11 @@ public class SettingsActivity extends Activity {
             name.setGravity(Gravity.CENTER);
             name.setSingleLine(true);
             name.setMaxLines(1);
+            name.setEllipsize(null);
             name.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
             name.setTag("name");
             name.setPadding(dp(4), dp(6), dp(4), 0);
-            chip.setMinimumWidth(dp(86));
+            chip.setMinimumWidth(dp(108));
             chip.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             chips.add(chip);
             if (shape.equals(AvatarShape.chosen())) chosen = chip;
@@ -4132,7 +4147,9 @@ public class SettingsActivity extends Activity {
             ClipboardManager clipboard =
                     (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newPlainText(what, text));
-            Toast.makeText(this, Text.COPIED, Toast.LENGTH_SHORT).show();
+            if (activeToast != null) activeToast.cancel();
+            activeToast = Toast.makeText(this, Text.COPIED, Toast.LENGTH_SHORT);
+            activeToast.show();
         } catch (Throwable error) {
             Toast.makeText(this, String.valueOf(error), Toast.LENGTH_LONG).show();
         }
@@ -5477,7 +5494,7 @@ public class SettingsActivity extends Activity {
         head.addView(label(Text.DESIGN), grow());
         box.addView(sized(head, 52));
         // the three built in, then the ones people made (.mtui, UiStyle)
-        java.util.List<UiStyle> styles = new java.util.ArrayList<>(java.util.Arrays.asList(UiStyle.MATERIAL, UiStyle.LIQUID, UiStyle.ACRYLIC));
+        java.util.List<UiStyle> styles = new java.util.ArrayList<>(java.util.Arrays.asList(UiStyle.LIQUID, UiStyle.MATERIAL, UiStyle.ACRYLIC));
         styles.addAll(UiStyle.installed(this));
         boolean many = styles.size() > 3;
         LinearLayout strip = new LinearLayout(this);
@@ -5491,11 +5508,11 @@ public class SettingsActivity extends Activity {
             tile.addView(new SettingsArt.Style(this, skin, bases[style.base], on));
             TextView name = new TextView(this);
             name.setText(style.name);
-            M3Type.line(name, 12, 0.4f);
+            M3Type.line(name, 11.5f, 0.3f);
             name.setTextColor(on ? skin.text : skin.muted());
             name.setTypeface(Typeface.create(on ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
             name.setGravity(Gravity.CENTER);
-            name.setSingleLine(true);
+            name.setMaxLines(2);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             name.setPadding(0, dp(6), 0, 0);
             tile.addView(name);
@@ -5576,7 +5593,7 @@ public class SettingsActivity extends Activity {
                     Panel.with(this, skin, Text.UI_FILE_REFUSED).text(why).quiet(Local.of("Назад"), null).show();
                     return;
                 }
-                String[] bases = {"Material 3", "Liquid Glass", "Fluent"};
+                String[] bases = {"Depth Bento (One UI 7)", "Liquid Glass (iOS 26)", "Spatial Dark (VisionOS)"};
                 StringBuilder about = new StringBuilder(found.name);
                 if (!found.author.isEmpty()) about.append('\n').append(Text.UI_FILE_BY).append(' ').append(found.author);
                 about.append('\n').append(Text.UI_FILE_BASED).append(' ').append(bases[found.base]);
@@ -5609,9 +5626,9 @@ public class SettingsActivity extends Activity {
     private void chooseDesign() {
         Panel panel=Panel.with(this,skin,Text.DESIGN);
         panel.text(Text.DESIGN_NOTE).section(null);
-        panel.option("Material 3","md3".equals(Design.key()),true,()->applyDesign("md3"));
-        panel.option("Liquid Glass","glass".equals(Design.key()),true,()->applyDesign("glass"));
-        panel.option("Fluent","fluent".equals(Design.key()),true,()->applyDesign("fluent"));
+        panel.option("Liquid Glass (iOS 26)","glass".equals(Design.key()),true,()->applyDesign("glass"));
+        panel.option("Depth Bento (One UI 7)","md3".equals(Design.key()),true,()->applyDesign("md3"));
+        panel.option("Spatial Dark (VisionOS)","fluent".equals(Design.key()),true,()->applyDesign("fluent"));
         for(UiStyle style:UiStyle.installed(this))panel.option(style.name,style.key.equals(Design.key()),true,()->applyDesign(style.key));
         panel.show();
     }

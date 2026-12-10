@@ -147,11 +147,11 @@ final class Skin {
         boolean dark = dark(context);
         float density = context.getResources().getDisplayMetrics().density;
         return new Skin(
-                dark ? 0xFF000000 : 0xFFFFFFFF,
-                dark ? 0xFF1C1C1E : 0xFFF5F5F5,
-                dark ? 0xFFFFFFFF : 0xFF161823,
+                dark ? 0xFF0A0B10 : 0xFFF7F8FC,
+                dark ? 0xFF141722 : 0xFFFFFFFF,
+                dark ? 0xFFF5F7FF : 0xFF10131C,
                 Math.round(16 * density),
-                Math.round(12 * density),
+                Math.round(20 * density),
                 false);
     }
 

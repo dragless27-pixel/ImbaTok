@@ -173,6 +173,7 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         Plugins.onActivityPaused(activity);
         MotionCues.paused(activity);
         Tutorial.paused(activity);
+        ProfileMd3.onActivityPaused(activity);
         Screen.gone(activity);
     }
 
@@ -329,6 +330,7 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
 
     private static final int NATIVE_STYLE_TAG = 0x4D61727A;
     private static final int CARD_STYLED_TAG = 0x4D61727B;
+    private static final int RV_HOOKED_TAG = 0x4D61727C;
 
     private static void styleNativeSettings(View root, Activity activity) {
         if (root == null) return;
@@ -343,57 +345,166 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         if (view instanceof TextView) {
             TextView tv = (TextView) view;
             CharSequence cs = tv.getText();
-            if (cs != null && cs.length() >= 14) {
+            if (cs != null && cs.length() >= 10) {
                 String txt = cs.toString();
-                if (txt.contains("конфиденциальност") || txt.contains("Privacy") || inTopNavBar(tv)) {
+                if (txt.contains("конфид") || txt.contains("Privacy") || inTopNavBar(tv)) {
+                    if (txt.indexOf('\n') >= 0) {
+                        txt = txt.replace("\n", "").replace("  ", " ");
+                        tv.setText(txt);
+                    }
                     if (tv.getMaxLines() != 1) {
                         tv.setMaxLines(1);
                         tv.setSingleLine(true);
                         tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                        if (android.os.Build.VERSION.SDK_INT >= 23) {
-                            tv.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
-                        }
-                        if (android.os.Build.VERSION.SDK_INT >= 26) {
-                            try {
-                                tv.setAutoSizeTextTypeUniformWithConfiguration(13, 19, 1, TypedValue.COMPLEX_UNIT_SP);
-                            } catch (Throwable ignored) {}
-                        }
                     }
+                    if (android.os.Build.VERSION.SDK_INT >= 23) {
+                        tv.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+                        tv.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        try {
+                            tv.setAutoSizeTextTypeUniformWithConfiguration(12, 18, 1, TypedValue.COMPLEX_UNIT_SP);
+                        } catch (Throwable ignored) {}
+                    }
+                    fitNavBarTitle(tv, activity);
                 }
             }
             return;
         }
-        if (cname.contains("RecyclerView") && view instanceof ViewGroup && view.getTag(CARD_STYLED_TAG) == null) {
-            ViewGroup rv = (ViewGroup) view;
-            if (rv.getChildCount() > 0) {
-                for (int i = 0; i < rv.getChildCount(); i++) {
-                    View row = rv.getChildAt(i);
-                    if (row.getTag(CARD_STYLED_TAG) != null) continue;
-                    if (row instanceof ViewGroup && row.getHeight() >= dp(activity, 44)) {
-                        row.setTag(CARD_STYLED_TAG, Boolean.TRUE);
-                        GradientDrawable cardBg = new GradientDrawable();
-                        cardBg.setColor(skin.card);
-                        cardBg.setCornerRadius(dp(activity, 20));
-                        row.setBackground(cardBg);
-                        ViewGroup.LayoutParams lp = row.getLayoutParams();
-                        if (lp instanceof ViewGroup.MarginLayoutParams) {
-                            ViewGroup.MarginLayoutParams mp = (ViewGroup.MarginLayoutParams) lp;
-                            int m = dp(activity, 12);
-                            if (mp.leftMargin == 0 && mp.rightMargin == 0) {
-                                mp.leftMargin = m;
-                                mp.rightMargin = m;
-                                mp.bottomMargin = Math.max(mp.bottomMargin, dp(activity, 6));
-                                row.setLayoutParams(mp);
-                            }
-                        }
+        if (cname.contains("RecyclerView") && view instanceof ViewGroup) {
+            final ViewGroup rv = (ViewGroup) view;
+            if (rv.getTag(RV_HOOKED_TAG) == null) {
+                rv.setTag(RV_HOOKED_TAG, Boolean.TRUE);
+                rv.setClipToPadding(false);
+                rv.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+                    @Override public void onChildViewAdded(View parent, View child) {
+                        child.post(() -> styleRecyclerRow(child, Skin.of(rv), activity));
                     }
-                }
+                    @Override public void onChildViewRemoved(View parent, View child) {}
+                });
+            }
+            for (int i = 0; i < rv.getChildCount(); i++) {
+                styleRecyclerRow(rv.getChildAt(i), skin, activity);
             }
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
                 styleTree(group.getChildAt(i), skin, activity, depth + 1);
+            }
+        }
+    }
+
+    private static void fitNavBarTitle(TextView tv, Activity activity) {
+        int avail = tv.getWidth() - tv.getCompoundPaddingLeft() - tv.getCompoundPaddingRight();
+        if (avail <= 0) return;
+        float d = activity.getResources().getDisplayMetrics().density;
+        float sd = activity.getResources().getDisplayMetrics().scaledDensity;
+        float sp = Math.min(18f, tv.getTextSize() / Math.max(1f, sd));
+        String s = tv.getText().toString();
+        while (sp > 12f && tv.getPaint().measureText(s) > avail - 4f * d) {
+            sp -= 0.5f;
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        }
+    }
+
+    private static void styleRecyclerRow(View row, Skin skin, Activity activity) {
+        if (row == null || activity == null || row.getVisibility() != View.VISIBLE) return;
+        if (!(row instanceof ViewGroup)) return;
+        if (row.getTag(CARD_STYLED_TAG) != null) return;
+        if (row.getHeight() < dp(activity, 44)) return;
+        // Skip header-only labels that have no icon and aren't clickable
+        ImageView leading = findLeadingIcon((ViewGroup) row, activity);
+        if (leading == null && !row.isClickable()) return;
+        row.setTag(CARD_STYLED_TAG, Boolean.TRUE);
+
+        int pad = dp(activity, 16);
+        row.setPadding(pad, pad, pad, pad);
+
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(skin.card);
+        cardBg.setCornerRadius(dp(activity, 20));
+        cardBg.setStroke(dp(activity, 1), skin.dark() ? 0x1EFFFFFF : 0x12000000);
+        row.setBackground(cardBg);
+
+        ViewGroup.LayoutParams lp = row.getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams mp = (ViewGroup.MarginLayoutParams) lp;
+            int side = dp(activity, 12);
+            int vGap = dp(activity, 4); // 4dp top + 4dp bottom = 8dp gap between cards
+            if (mp.leftMargin != side || mp.topMargin != vGap || mp.bottomMargin != vGap) {
+                mp.leftMargin = side;
+                mp.rightMargin = side;
+                mp.topMargin = vGap;
+                mp.bottomMargin = vGap;
+                row.setLayoutParams(mp);
+            }
+        }
+
+        if (leading != null) {
+            int badgeSize = dp(activity, 40);
+            GradientDrawable badgeBg = new GradientDrawable();
+            badgeBg.setShape(GradientDrawable.OVAL);
+            badgeBg.setColor((Accent.colour() & 0x00FFFFFF) | 0x24000000);
+            leading.setBackground(badgeBg);
+            int iconPad = dp(activity, 8);
+            leading.setPadding(iconPad, iconPad, iconPad, iconPad);
+            leading.setColorFilter(Accent.colour(), android.graphics.PorterDuff.Mode.SRC_IN);
+            ViewGroup.LayoutParams ilp = leading.getLayoutParams();
+            if (ilp != null && (ilp.width != badgeSize || ilp.height != badgeSize)) {
+                ilp.width = badgeSize;
+                ilp.height = badgeSize;
+                leading.setLayoutParams(ilp);
+            }
+        }
+        styleRowTexts((ViewGroup) row, skin, activity, 0, new boolean[]{false});
+    }
+
+    private static ImageView findLeadingIcon(ViewGroup row, Activity activity) {
+        int maxW = dp(activity, 44);
+        int rowHalf = row.getWidth() > 0 ? row.getWidth() / 2 : dp(activity, 160);
+        return scanLeadingIcon(row, rowHalf, maxW, 0);
+    }
+
+    private static ImageView scanLeadingIcon(View v, int rowHalf, int maxW, int depth) {
+        if (v == null || depth > 5 || v.getVisibility() != View.VISIBLE) return null;
+        if (v instanceof ImageView) {
+            int w = v.getWidth();
+            if (w <= maxW && v.getLeft() < rowHalf) return (ImageView) v;
+            return null;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ImageView found = scanLeadingIcon(g.getChildAt(i), rowHalf, maxW, depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void styleRowTexts(View v, Skin skin, Activity activity, int depth, boolean[] primaryDone) {
+        if (v == null || depth > 5 || v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof TextView) {
+            TextView tv = (TextView) v;
+            if (!primaryDone[0]) {
+                primaryDone[0] = true;
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                tv.setTextColor(skin.text);
+                tv.setSingleLine(false);
+                if (android.os.Build.VERSION.SDK_INT >= 23) {
+                    tv.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+                }
+            } else {
+                tv.setTextColor(skin.muted());
+            }
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                styleRowTexts(g.getChildAt(i), skin, activity, depth + 1, primaryDone);
             }
         }
     }
@@ -425,11 +536,11 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         badge.setBackground(badgeBg);
 
         ImageView glyph = new ImageView(activity);
-        glyph.setImageDrawable(new ImbaMiniLogo(Accent.colour(), true));
+        glyph.setImageDrawable(new ImbaMiniLogo(Accent.colour(), false));
         glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
         glyph.setContentDescription("ImbaTok");
         android.widget.FrameLayout.LayoutParams gp = new android.widget.FrameLayout.LayoutParams(
-                dp(activity, 24), dp(activity, 24), Gravity.CENTER);
+                dp(activity, 28), dp(activity, 28), Gravity.CENTER);
         badge.addView(glyph, gp);
         row.addView(badge, new LinearLayout.LayoutParams(dp(activity, 42), dp(activity, 42)));
 

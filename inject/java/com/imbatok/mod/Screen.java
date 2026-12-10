@@ -54,6 +54,7 @@ public final class Screen {
 
     public static void gone(Activity activity) {
         PlayerTools.cancelSmooth();
+        Popup.dismissCurrent();
         if (current.get() == activity) current = new WeakReference<Activity>(null);
         if (barOwner.get() == activity) hideProgressWindow();
         // an offer belongs to the screen it was made on

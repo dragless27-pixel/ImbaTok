@@ -8,19 +8,22 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 /**
- * 24dp vector mini-logo for ImbaTok: a stylized prism / Play silhouette with an "I" & spark cutout,
- * adapting to both light and dark TikTok themes.
+ * Vector emblem for ImbaTok: continuous squircle badge with an electric-violet/blue
+ * gradient and a crisp stylized note + lightning spark monogram.
  */
 final class ImbaMiniLogo extends Drawable {
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint cut = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path prism = new Path();
-    private final Path letterI = new Path();
+    private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glyph = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF card = new RectF();
+    private final Path squircle = new Path();
+    private final Path emblem = new Path();
     private final Path spark = new Path();
     private int tintColor;
     private boolean monochrome;
@@ -29,7 +32,8 @@ final class ImbaMiniLogo extends Drawable {
         this.tintColor = tintColor;
         this.monochrome = monochrome;
         fill.setStyle(Paint.Style.FILL);
-        cut.setStyle(Paint.Style.FILL);
+        rim.setStyle(Paint.Style.STROKE);
+        glyph.setStyle(Paint.Style.FILL);
     }
 
     void setTintColor(int color) {
@@ -45,24 +49,31 @@ final class ImbaMiniLogo extends Drawable {
         float sx = w / 24f;
         float sy = h / 24f;
 
-        // Stylized rounded prism / play triangle
-        prism.reset();
-        prism.moveTo(4.5f * sx, 4.2f * sy);
-        prism.quadTo(4.5f * sx, 2.2f * sy, 6.4f * sx, 3.1f * sy);
-        prism.lineTo(19.8f * sx, 10.2f * sy);
-        prism.quadTo(21.6f * sx, 11.2f * sy, 21.6f * sx, 12.0f * sy);
-        prism.quadTo(21.6f * sx, 12.8f * sy, 19.8f * sx, 13.8f * sy);
-        prism.lineTo(6.4f * sx, 20.9f * sy);
-        prism.quadTo(4.5f * sx, 21.8f * sy, 4.5f * sx, 19.8f * sy);
-        prism.close();
+        // Continuous rounded badge (squircle look)
+        card.set(b.left + 1.5f * sx, b.top + 1.5f * sy, b.right - 1.5f * sx, b.bottom - 1.5f * sy);
+        squircle.reset();
+        squircle.addRoundRect(card, 6.5f * sx, 6.5f * sy, Path.Direction.CW);
 
-        // Inner stylized "I" / spark cutout
-        letterI.reset();
-        letterI.addRoundRect(8.4f * sx, 7.6f * sy, 10.6f * sx, 16.4f * sy, 1.1f * sx, 1.1f * sy, Path.Direction.CW);
+        // Stylized ImbaTok musical wave + stem ("i" / note monogram, no play triangle)
+        emblem.reset();
+        emblem.moveTo(13.2f * sx, 5.2f * sy);
+        emblem.lineTo(15.6f * sx, 5.2f * sy);
+        emblem.quadTo(16.0f * sx, 8.2f * sy, 18.6f * sx, 9.0f * sy);
+        emblem.lineTo(18.6f * sx, 11.4f * sy);
+        emblem.quadTo(16.6f * sx, 11.2f * sy, 15.6f * sx, 10.2f * sy);
+        emblem.lineTo(15.6f * sx, 14.3f * sy);
+        emblem.cubicTo(15.6f * sx, 17.2f * sy, 13.3f * sx, 19.0f * sy, 10.5f * sx, 18.8f * sy);
+        emblem.cubicTo(8.0f * sx, 18.6f * sy, 6.4f * sx, 16.5f * sy, 6.8f * sx, 14.0f * sy);
+        emblem.cubicTo(7.1f * sx, 11.8f * sy, 9.1f * sx, 10.4f * sy, 11.3f * sx, 10.7f * sy);
+        emblem.lineTo(11.3f * sx, 13.0f * sy);
+        emblem.cubicTo(10.1f * sx, 12.8f * sy, 9.2f * sx, 13.6f * sy, 9.2f * sx, 14.7f * sy);
+        emblem.cubicTo(9.2f * sx, 15.8f * sy, 10.1f * sx, 16.5f * sy, 11.2f * sx, 16.4f * sy);
+        emblem.cubicTo(12.4f * sx, 16.3f * sy, 13.2f * sx, 15.4f * sy, 13.2f * sx, 14.1f * sy);
+        emblem.close();
 
-        // Small 4-point spark beside the "I"
+        // Crisp 4-point star spark above the note curve
         spark.reset();
-        float cx = 14.3f * sx, cy = 12.0f * sy, r = 2.4f * sx;
+        float cx = 8.8f * sx, cy = 7.4f * sy, r = 2.0f * sx;
         spark.moveTo(cx, cy - r);
         spark.quadTo(cx, cy, cx + r, cy);
         spark.quadTo(cx, cy, cx, cy + r);
@@ -72,26 +83,30 @@ final class ImbaMiniLogo extends Drawable {
 
         if (!monochrome) {
             fill.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom,
-                    new int[]{0xFF9C6BFF, 0xFFFF4FD8}, null, Shader.TileMode.CLAMP));
+                    new int[]{0xFF7C5CFF, 0xFF3B82F6, 0xFFFF4FD8}, null, Shader.TileMode.CLAMP));
         } else {
             fill.setShader(null);
             fill.setColor(tintColor);
         }
+        rim.setStrokeWidth(Math.max(0.8f, 0.9f * sx));
+        rim.setColor(monochrome ? 0x33FFFFFF : 0x66FFFFFF);
         int bgLum = (int) (Color.red(tintColor) * 0.299f + Color.green(tintColor) * 0.587f + Color.blue(tintColor) * 0.114f);
-        cut.setColor(monochrome ? (bgLum > 128 ? 0xFF141218 : 0xFFFFFFFF) : 0xFFFFFFFF);
+        glyph.setColor(monochrome ? (bgLum > 140 ? 0xFF10131C : 0xFFFFFFFF) : 0xFFFFFFFF);
     }
 
     @Override
     public void draw(Canvas canvas) {
-        canvas.drawPath(prism, fill);
-        canvas.drawPath(letterI, cut);
-        canvas.drawPath(spark, cut);
+        canvas.drawPath(squircle, fill);
+        canvas.drawPath(squircle, rim);
+        canvas.drawPath(emblem, glyph);
+        canvas.drawPath(spark, glyph);
     }
 
     @Override
     public void setAlpha(int alpha) {
         fill.setAlpha(alpha);
-        cut.setAlpha(alpha);
+        rim.setAlpha(alpha);
+        glyph.setAlpha(alpha);
     }
 
     @Override

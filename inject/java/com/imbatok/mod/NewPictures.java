@@ -57,7 +57,7 @@ final class NewPictures {
             float g = on.value, t = clock();
             float left = 22 * d, top = 20 * d;
             round(canvas, avatar, left + 18 * d, top + 18 * d, 18 * d, 255);
-            words(canvas, "imbatok", left + 46 * d, top + 13 * d, 14, skin.text, true, Paint.Align.LEFT);
+            words(canvas, "ImbaStore", left + 46 * d, top + 13 * d, 14, skin.text, true, Paint.Align.LEFT);
             // online, or nothing to see
             paint.setColor(faint(0xFF35C46A, 1f - g));
             canvas.drawCircle(left + 31 * d, top + 31 * d, 5 * d, paint);

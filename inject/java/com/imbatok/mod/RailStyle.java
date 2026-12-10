@@ -229,8 +229,12 @@ public final class RailStyle {
     private static final int DISC_TAG = 0x4D617273;
     private static final int BOUNCE_TAG = 0x4D617274;
     private static final int PREV_LIKED_TAG = 0x4D617275;
+    private static final int DEFER_TAG = 0x4D617276;
+    private static final int[] WIN_LOC = new int[2];
     private static final java.util.WeakHashMap<Class<?>, java.lang.reflect.Method> LOTTIE_PROGRESS =
             new java.util.WeakHashMap<Class<?>, java.lang.reflect.Method>();
+    private static volatile java.lang.reflect.Method tuxTintMethod;
+    private static volatile boolean tuxTintProbed;
 
     static boolean isDefault() {
         return "none".equals(shape())
@@ -246,15 +250,52 @@ public final class RailStyle {
         tick(slot, kind);
     }
 
+    /** Strict spatial & size guard: ONLY right 25% action rail Views in bounded dp range, never caption/description containers. */
+    static boolean isRightRailView(View v, float d, float minWdp, float maxWdp, float minHdp, float maxHdp) {
+        if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) return false;
+        int w = v.getWidth(), h = v.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        if (w < minWdp * d || w > maxWdp * d || h < minHdp * d || h > maxHdp * d) return false;
+        if (isForbiddenCaptionContainer(v)) return false;
+        int screenW = v.getResources().getDisplayMetrics().widthPixels;
+        if (screenW <= 0) return false;
+        v.getLocationInWindow(WIN_LOC);
+        float centerX = WIN_LOC[0] + w * 0.5f;
+        return centerX >= screenW * 0.75f && WIN_LOC[0] >= screenW * 0.65f && WIN_LOC[0] + w <= screenW + 16f * d;
+    }
+
+    private static boolean isForbiddenCaptionContainer(View v) {
+        String name = Names.of(v);
+        if (!name.isEmpty()) {
+            String low = name.toLowerCase(java.util.Locale.ROOT);
+            if (low.contains("caption") || low.contains("desc") || low.contains("author")
+                    || low.contains("title") || low.contains("nickname") || low.contains("bottom")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Called before frame and on bind: maintains containers, contrast, custom like glyph, and music disc. */
     static void tick(View slot, int kind) {
         if (slot == null || !slot.isAttachedToWindow()) return;
         float d = slot.getResources().getDisplayMetrics().density;
+        if (slot.getWidth() == 0 || slot.getHeight() == 0) {
+            if (!Boolean.TRUE.equals(slot.getTag(DEFER_TAG))) {
+                slot.setTag(DEFER_TAG, Boolean.TRUE);
+                slot.post(() -> {
+                    slot.setTag(DEFER_TAG, null);
+                    tick(slot, kind);
+                });
+            }
+            return;
+        }
         ImageView icon = findIconView(slot, d, 0);
         View host = chooseHost(slot, icon, d);
 
         String sh = shape();
-        if ("none".equals(sh)) {
+        boolean validHost = host != null && isRightRailView(host, d, 28f, 76f, 28f, 112f);
+        if ("none".equals(sh) || !validHost) {
             if (host != null && host.getBackground() instanceof ExpressiveContainer) {
                 Object prev = host.getTag(ORIG_BG_TAG);
                 host.setBackground(prev instanceof Drawable ? (Drawable) prev : null);
@@ -265,7 +306,7 @@ public final class RailStyle {
                 slot.setBackground(prev instanceof Drawable ? (Drawable) prev : null);
                 slot.setTag(ORIG_BG_TAG, null);
             }
-        } else if (host != null) {
+        } else {
             if (slot != host && slot.getBackground() instanceof ExpressiveContainer) {
                 Object prev = slot.getTag(ORIG_BG_TAG);
                 slot.setBackground(prev instanceof Drawable ? (Drawable) prev : null);
@@ -296,10 +337,10 @@ public final class RailStyle {
 
     /** Locate the primary action icon inside a FeedRail slot (digg, comment, fav, share). */
     private static ImageView findIconView(View view, float d, int depth) {
-        if (view == null || depth > 5 || view.getVisibility() != View.VISIBLE) return null;
+        if (view == null || depth > 6 || view.getVisibility() != View.VISIBLE) return null;
         if (view instanceof ImageView) {
             int w = view.getWidth(), h = view.getHeight();
-            if (w == 0 || (w >= 16f * d && w <= 72f * d && h >= 16f * d && h <= 72f * d)) {
+            if ((w == 0 || (w >= 16f * d && w <= 72f * d)) && (h == 0 || (h >= 16f * d && h <= 72f * d))) {
                 return (ImageView) view;
             }
         }
@@ -313,29 +354,59 @@ public final class RailStyle {
         return null;
     }
 
-    /** Pick the compact wrapper View that holds the icon, never an oversized full-row parent. */
+    /** Pick the compact wrapper View that holds the icon inside the right rail, never an oversized full-row parent. */
     private static View chooseHost(View slot, ImageView icon, float d) {
-        if (slot.getWidth() > 0 && slot.getWidth() <= 96f * d) return slot;
-        if (icon != null) {
+        if (icon != null && isRightRailView(icon, d, 24f, 72f, 24f, 72f)) {
             android.view.ViewParent p = icon.getParent();
             View best = icon;
-            for (int i = 0; i < 4 && p instanceof View && p != slot; i++) {
+            for (int i = 0; i < 4 && p instanceof View; i++) {
                 View v = (View) p;
-                if (v.getWidth() > 0 && v.getWidth() <= 84f * d && v.getHeight() > 0 && v.getHeight() <= 92f * d) {
+                if (isRightRailView(v, d, 28f, 76f, 28f, 112f)) {
                     best = v;
                 }
+                if (v == slot) break;
                 p = v.getParent();
             }
-            if (best.getWidth() > 0 && best.getWidth() <= 96f * d) return best;
+            return best;
         }
-        return slot;
+        if (isRightRailView(slot, d, 28f, 76f, 28f, 112f)) return slot;
+        return icon;
+    }
+
+    static int containerFillColor() {
+        int mode = bgMode();
+        int alpha = Math.round(alphaPct() * 2.55f);
+        if (mode == BG_MATERIAL_YOU) {
+            return (Accent.colour() & 0x00FFFFFF) | (Math.min(232, alpha) << 24);
+        }
+        if (mode == BG_LIQUID_GLASS) {
+            // Frosted luminous crystal fill on light surfaces, deep smoky crystal on dark surfaces
+            boolean light = !Themes.isDark();
+            int tint = light ? 0xEEF4FF : 0x1D2230;
+            int a = light ? Math.min(220, Math.max(150, alpha)) : Math.min(185, alpha);
+            return (tint & 0x00FFFFFF) | (a << 24);
+        }
+        int tonalTint = !Themes.isDark() ? 0xEAEEF6 : 0x14161D;
+        return (tonalTint & 0x00FFFFFF) | (Math.min(210, alpha) << 24);
     }
 
     private static boolean darkInkOnContainer() {
         if ("none".equals(shape())) return false;
-        if (bgMode() != BG_MATERIAL_YOU) return false;
-        if (alphaPct() < 40) return false;
-        return NavBar.bright(Accent.colour() | 0xFF000000) >= 0.56f;
+        if (alphaPct() < 35) return false;
+        int fill = containerFillColor();
+        return NavBar.bright(fill | 0xFF000000) >= 0.54f;
+    }
+
+    private static void setTuxTintIfPresent(ImageView icon, int ink) {
+        try {
+            Class<?> cls = icon.getClass();
+            if (!cls.getName().contains("TuxIconView")) return;
+            if (!tuxTintProbed) {
+                tuxTintProbed = true;
+                try { tuxTintMethod = cls.getMethod("setTintColor", int.class); } catch (Throwable ignored) {}
+            }
+            if (tuxTintMethod != null) tuxTintMethod.invoke(icon, ink);
+        } catch (Throwable ignored) {}
     }
 
     private static void applyAutoContrast(ImageView icon, int kind, String sh) {
@@ -348,12 +419,22 @@ public final class RailStyle {
             }
             return;
         }
+        // Preserve active liked heart tint
+        if (kind == 0 && detectLiked(icon, icon, icon.getDrawable())) {
+            if (icon.getTag(BOUNCE_TAG) != null) {
+                icon.clearColorFilter();
+                icon.setTag(BOUNCE_TAG, null);
+            }
+            return;
+        }
         boolean darkInk = darkInkOnContainer();
         if (darkInk) {
             icon.setColorFilter(0xFF14151B, android.graphics.PorterDuff.Mode.SRC_IN);
+            setTuxTintIfPresent(icon, 0xFF14151B);
             icon.setTag(BOUNCE_TAG, Boolean.TRUE);
         } else if (Boolean.TRUE.equals(icon.getTag(BOUNCE_TAG))) {
             icon.clearColorFilter();
+            setTuxTintIfPresent(icon, 0xFFFFFFFF);
             icon.setTag(BOUNCE_TAG, null);
         }
     }
@@ -456,7 +537,7 @@ public final class RailStyle {
         badge.setWillNotDraw(false);
         Drawable bg = badge.getBackground();
         if (!(bg instanceof FollowBadgeDrawable)) {
-            badge.setBackground(new FollowBadgeDrawable());
+            badge.setBackground(new FollowBadgeDrawable(badge));
         } else {
             bg.invalidateSelf();
         }
@@ -464,14 +545,11 @@ public final class RailStyle {
 
     private static View findFollowBadge(View root, View v, float d, int depth) {
         if (v == null || depth > 5 || v.getVisibility() != View.VISIBLE) return null;
-        if (v != root) {
-            int w = v.getWidth(), h = v.getHeight();
-            if (w >= 16f * d && w <= 32f * d && h >= 16f * d && h <= 32f * d) {
-                int[] ra = new int[2], va = new int[2];
-                root.getLocationInWindow(ra);
-                v.getLocationInWindow(va);
-                if (va[1] - ra[1] >= root.getHeight() * 0.45f) return v;
-            }
+        if (v != root && isRightRailView(v, d, 16f, 36f, 16f, 36f)) {
+            int[] ra = new int[2], va = new int[2];
+            root.getLocationInWindow(ra);
+            v.getLocationInWindow(va);
+            if (va[1] - ra[1] >= root.getHeight() * 0.45f) return v;
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
@@ -483,16 +561,21 @@ public final class RailStyle {
         return null;
     }
 
-    /** Style music disc frame & spin toggle near the right rail. */
+    /** Style music disc frame & spin toggle strictly inside the right 25% action rail. */
     private static void dressDiscFromSlot(View slot) {
+        if (slot == null || !slot.isAttachedToWindow()) return;
+        float d = slot.getResources().getDisplayMetrics().density;
+        if (!isRightRailView(slot, d, 24f, 96f, 24f, 140f)) return;
         View p = slot;
         for (int i = 0; i < 4 && p != null && p.getParent() instanceof View; i++) {
-            p = (View) p.getParent();
+            View cand = (View) p.getParent();
+            if (cand.getWidth() > 0 && cand.getWidth() > 140f * d) break;
+            p = cand;
             String n = Names.of(p);
             if ("lje".equals(n) || i == 2) break;
         }
         if (!(p instanceof ViewGroup)) return;
-        View disc = findMusicDisc((ViewGroup) p, 0);
+        View disc = findMusicDisc((ViewGroup) p, d, 0);
         if (disc == null) return;
         if (!discSpin()) {
             disc.clearAnimation();
@@ -507,26 +590,28 @@ public final class RailStyle {
             }
         }
         String dShape = discShape();
-        if ("circle".equals(dShape)) {
+        if ("circle".equals(dShape) || !isRightRailView(disc, d, 32f, 64f, 32f, 64f)) {
             if (disc.getForeground() instanceof DiscFrameDrawable) disc.setForeground(null);
             return;
         }
         Drawable fg = disc.getForeground();
         if (!(fg instanceof DiscFrameDrawable)) {
-            disc.setForeground(new DiscFrameDrawable());
+            disc.setForeground(new DiscFrameDrawable(disc));
         } else {
             fg.invalidateSelf();
         }
     }
 
-    private static View findMusicDisc(View view, int depth) {
+    private static View findMusicDisc(View view, float d, int depth) {
         if (view == null || depth > 5) return null;
+        if (isForbiddenCaptionContainer(view)) return null;
         String n = Names.of(view);
-        if ("pnv".equals(n) || "videomusiccoverblock".equals(n)) return view;
+        boolean rightSizeDisc = isRightRailView(view, d, 32f, 64f, 32f, 64f);
+        if (("pnv".equals(n) || "videomusiccoverblock".equals(n)) && rightSizeDisc) return view;
         if (view instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) view;
             for (int i = 0; i < g.getChildCount(); i++) {
-                View found = findMusicDisc(g.getChildAt(i), depth + 1);
+                View found = findMusicDisc(g.getChildAt(i), d, depth + 1);
                 if (found != null) return found;
             }
         }
@@ -585,13 +670,22 @@ public final class RailStyle {
     }
 
     static final class FollowBadgeDrawable extends Drawable {
+        private final WeakReference<View> host;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
 
+        FollowBadgeDrawable(View host) {
+            this.host = new WeakReference<>(host);
+        }
+
         @Override
         public void draw(Canvas canvas) {
+            View hView = host.get();
+            if (hView == null) return;
+            float d = hView.getResources().getDisplayMetrics().density;
+            if (!isRightRailView(hView, d, 14f, 36f, 14f, 36f)) return;
             Rect b = getBounds();
-            if (b.isEmpty()) return;
+            if (b.isEmpty() || b.width() > 36f * d || b.height() > 36f * d) return;
             float cx = b.centerX(), cy = b.centerY();
             float r = Math.min(b.width(), b.height()) * 0.5f;
             paint.setStyle(Paint.Style.FILL);
@@ -607,24 +701,34 @@ public final class RailStyle {
     }
 
     static final class DiscFrameDrawable extends Drawable {
+        private final WeakReference<View> host;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
 
+        DiscFrameDrawable(View host) {
+            this.host = new WeakReference<>(host);
+        }
+
         @Override
         public void draw(Canvas canvas) {
+            View hView = host.get();
+            if (hView == null) return;
+            float d = hView.getResources().getDisplayMetrics().density;
+            if (!isRightRailView(hView, d, 32f, 64f, 32f, 64f)) return;
             Rect b = getBounds();
-            if (b.isEmpty()) return;
-            float d = b.width() / 48f;
+            if (b.isEmpty() || b.width() < 32f * d || b.width() > 64f * d
+                    || b.height() < 32f * d || b.height() > 64f * d) return;
+            float scale = Math.min(b.width(), b.height()) / (48f * d);
             float cx = b.centerX(), cy = b.centerY();
             float r = Math.min(b.width(), b.height()) * 0.48f;
             String ds = discShape();
             paint.setStyle(Paint.Style.STROKE);
             if ("vinyl".equals(ds)) {
                 paint.setColor(0xD8161820);
-                paint.setStrokeWidth(Math.max(2f, 5f * d));
+                paint.setStrokeWidth(Math.max(2f, 5f * d * scale));
                 canvas.drawCircle(cx, cy, r * 0.86f, paint);
                 paint.setColor(0x55FFFFFF);
-                paint.setStrokeWidth(Math.max(0.8f, 1.1f * d));
+                paint.setStrokeWidth(Math.max(0.8f, 1.1f * d * scale));
                 canvas.drawCircle(cx, cy, r * 0.96f, paint);
                 canvas.drawCircle(cx, cy, r * 0.72f, paint);
                 paint.setStyle(Paint.Style.FILL);
@@ -632,7 +736,7 @@ public final class RailStyle {
                 canvas.drawCircle(cx, cy, r * 0.22f, paint);
             } else {
                 paint.setColor((Accent.colour() & 0x00FFFFFF) | 0xCC000000);
-                paint.setStrokeWidth(Math.max(1.5f, 2.2f * d));
+                paint.setStrokeWidth(Math.max(1.5f, 2.2f * d * scale));
                 path.reset();
                 AvatarShape.addNamedShape(path, ds, cx, cy, r);
                 canvas.drawPath(path, paint);
@@ -674,9 +778,10 @@ public final class RailStyle {
             Rect b = getBounds();
             if (b.isEmpty()) return;
             float d = hView.getResources().getDisplayMetrics().density;
-            if (b.width() > 110f * d) return;
+            if (!isRightRailView(hView, d, 28f, 76f, 28f, 112f)) return;
+            if (b.width() > 76f * d) return;
             float scale = scalePct() / 100f;
-            float size = Math.min(48f * d, Math.max(36f * d, Math.min(b.width(), 44f * d))) * scale;
+            float size = Math.min(52f * d, Math.max(36f * d, Math.min(b.width(), 44f * d))) * scale;
             float cx = b.centerX();
             float cy = b.top + Math.min(b.height() * 0.42f, 23f * d);
             ImageView iv = iconRef == null ? null : iconRef.get();
@@ -698,16 +803,7 @@ public final class RailStyle {
             float r = size / 2f;
 
             int mode = bgMode();
-            int alpha = Math.round(alphaPct() * 2.55f);
-            int baseColor;
-            if (mode == BG_MATERIAL_YOU) {
-                baseColor = (Accent.colour() & 0x00FFFFFF) | (Math.min(232, alpha) << 24);
-            } else if (mode == BG_LIQUID_GLASS) {
-                baseColor = (0x161922 & 0x00FFFFFF) | (Math.min(185, alpha) << 24);
-            } else {
-                baseColor = (0x141418 & 0x00FFFFFF) | (Math.min(205, alpha) << 24);
-            }
-            fill.setColor(baseColor);
+            fill.setColor(containerFillColor());
 
             path.reset();
             if ("pill".equals(sh)) {
@@ -721,11 +817,11 @@ public final class RailStyle {
             canvas.drawPath(path, fill);
 
             if (mode == BG_LIQUID_GLASS || mode == BG_MATERIAL_YOU) {
-                stroke.setStrokeWidth(Math.max(1f, d * 0.9f));
+                stroke.setStrokeWidth(Math.max(1f, d * (mode == BG_LIQUID_GLASS ? 1.35f : 0.9f)));
                 if (rimGrad == null || Math.abs(cx - lastCx) > 0.5f || Math.abs(cy - lastCy) > 0.5f || Math.abs(r - lastR) > 0.5f) {
                     lastCx = cx; lastCy = cy; lastR = r;
                     rimGrad = new LinearGradient(cx - r, cy - r, cx + r, cy + r,
-                            mode == BG_LIQUID_GLASS ? new int[]{0xAAFFFFFF, 0x1EFFFFFF, 0x66FFFFFF}
+                            mode == BG_LIQUID_GLASS ? new int[]{0xDCFFFFFF, 0x32FFFFFF, 0x668AB4FF}
                                     : new int[]{0x77FFFFFF, 0x18FFFFFF},
                             null, Shader.TileMode.CLAMP);
                 }
@@ -876,11 +972,8 @@ public final class RailStyle {
                 float cx = 20 * d + step * (i + 0.5f);
                 float r = 20 * d * (scalePct() / 100f);
                 if (!"none".equals(sh)) {
-                    int alpha = Math.round(alphaPct() * 2.55f);
                     paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(mode == BG_MATERIAL_YOU ? ((Accent.colour() & 0xFFFFFF) | (Math.min(210, alpha) << 24))
-                            : mode == BG_LIQUID_GLASS ? ((0x222632 & 0xFFFFFF) | (Math.min(180, alpha) << 24))
-                            : ((0x18181E & 0xFFFFFF) | (Math.min(190, alpha) << 24)));
+                    paint.setColor(containerFillColor());
                     path.reset();
                     if ("pill".equals(sh)) {
                         RectF pr = new RectF(cx - r * 0.9f, cy - r * 1.1f, cx + r * 0.9f, cy + r * 1.1f);

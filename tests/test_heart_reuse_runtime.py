@@ -19,12 +19,17 @@ public class HeartReuseCheck{
   for(int i=0;i<40;i++){
    heart.attach();Heart.shown(heart);View.flush();
    ck(ValueAnimator.runs==i+1,"every pooled use starts a flight without assigning another drawable");
-   ck(heart.getOverlay().count==0&&heart.visibility==View.INVISIBLE,"finished overlay removed; native heart stays hidden until release");
-   heart.detach();ck(heart.visibility==0&&heart.listenerCount()==0&&heart.getTag(0x54544C49)==null,"native pool receives a clean visible view");
+   ck(heart.getOverlay().count==0&&heart.visibility==View.GONE&&heart.getAlpha()==0f&&heart.getScaleX()==0f&&heart.getScaleY()==0f,"finished overlay removed; heart is GONE with 0 alpha/scale");
+   heart.detach();ck(heart.visibility==0&&heart.getAlpha()==1f&&heart.getScaleX()==1f&&heart.listenerCount()==0&&heart.getTag(0x54544C49)==null,"native pool receives a clean visible view");
   }
   heart.attach();ValueAnimator.automatic=false;
   Heart.shown(heart);Heart.shown(heart);int before=ValueAnimator.runs;View.flush();
-  ck(ValueAnimator.runs==before+1&&heart.getOverlay().count==1,"superseded delayed callback cannot start another flight");
+  ck(ValueAnimator.runs==before+1&&heart.getOverlay().count==1&&heart.visibility==View.INVISIBLE,"superseded delayed callback starts one INVISIBLE flight");
+  Heart.onPageSelected();
+  ck(heart.getOverlay().count==0&&ValueAnimator.active.isEmpty()&&heart.visibility==View.GONE&&heart.getAlpha()==0f&&heart.getScaleX()==0f,"page change hides active heart and clears overlay");
+  heart.detach();ck(heart.visibility==0&&heart.getAlpha()==1f,"detach restores pooled view");
+  heart.attach();
+  Heart.shown(heart);View.flush();
   Heart.shown(heart);ck(heart.visibility==0&&heart.getOverlay().count==0&&ValueAnimator.active.isEmpty(),"reuse during flight cancels only the old overlay");
   View.flush();ck(heart.getOverlay().count==1,"reused heart flies again immediately");
   int bounces=FeedRail.like.animations;heart.detach();
@@ -34,7 +39,7 @@ public class HeartReuseCheck{
   ck(ValueAnimator.runs==before&&heart.visibility==0,"detaching before delay cannot hide a recycled heart later");
   heart.attach();FeedRail.like=null;Heart.shown(heart);View.flush();
   ck(heart.visibility==0&&heart.listenerCount()==0,"missing destination leaves the native animation visible");
-  FeedRail.like=new View();Heart.shown(heart);View.flush();heart.visibility=8;heart.detach();
+  FeedRail.like=new View();Heart.shown(heart);heart.visibility=8;heart.detach();
   ck(heart.visibility==8,"native GONE state is preserved");
   ck(heart.getOverlay().count==0&&heart.listenerCount()==0,"all resources released");
  }

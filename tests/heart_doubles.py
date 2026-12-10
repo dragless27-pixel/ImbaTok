@@ -1,7 +1,7 @@
 """Small Android animation surface used by the native heart runtime test."""
 STUBS = {
     'android/view/View.java': '''package android.view;public class View{
- public static int INVISIBLE=4;public Object tag;public int visibility,animations;public float sx=1,sy=1;public boolean attached=true;
+ public static int INVISIBLE=4,GONE=8;public Object tag;public int visibility,animations;public float alpha=1,sx=1,sy=1;public boolean attached=true;
  public interface OnAttachStateChangeListener{void onViewAttachedToWindow(View v);void onViewDetachedFromWindow(View v);}
  final java.util.List<OnAttachStateChangeListener> attaches=new java.util.ArrayList<>();
  public void addOnAttachStateChangeListener(OnAttachStateChangeListener l){attaches.add(l);}public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){attaches.remove(l);}
@@ -13,7 +13,7 @@ STUBS = {
  public boolean isAttachedToWindow(){return attached;}public boolean isShown(){return visibility==0;}
  public View getParent(){return null;}public View getRootView(){return this;}public CharSequence getContentDescription(){return null;}
  public int getWidth(){return 60;}public int getHeight(){return 60;}public Object getResources(){return null;}
- public void getLocationInWindow(int[] p){}public float getScaleX(){return sx;}public float getScaleY(){return sy;}public float getAlpha(){return 1;}
+ public void getLocationInWindow(int[] p){}public float getScaleX(){return sx;}public float getScaleY(){return sy;}public void setScaleX(float s){sx=s;}public void setScaleY(float s){sy=s;}public float getAlpha(){return alpha;}public void setAlpha(float a){alpha=a;}public void clearAnimation(){}
  public int getVisibility(){return visibility;}public void setVisibility(int n){visibility=n;}public void draw(android.graphics.Canvas c){}
  public ViewOverlay getOverlay(){return overlay;}public ViewPropertyAnimator animate(){animations++;return new ViewPropertyAnimator(this);}
  public void post(Runnable r){r.run();}public void postDelayed(Runnable r,long d){pending.add(r);}

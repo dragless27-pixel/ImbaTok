@@ -23,8 +23,8 @@ public final class Launcher {
 
     public static final String KEY = "icon";
 
-    /** The empty name is the default built-in launcher entry. */
-    public static final String DEFAULT = "";
+    /** Classic adaptive icon is both the default look and key index 0 in Shots. */
+    public static final String DEFAULT = "classic";
 
     static final String CLASSIC = "classic";
     static final String[] LEGACY = {};
@@ -32,6 +32,7 @@ public final class Launcher {
     private static volatile String cachedChosen;
 
     public static String[] all() {
+        if (indexOf(DEFAULT) >= 0) return Shots.KEYS.clone();
         String[] out = new String[Shots.KEYS.length + 1];
         out[0] = DEFAULT;
         System.arraycopy(Shots.KEYS, 0, out, 1, Shots.KEYS.length);
@@ -97,14 +98,17 @@ public final class Launcher {
             // Enable target component FIRST so launcher never sees 0 enabled launcher entries
             if (DEFAULT.equals(which)) {
                 set(packages, self, Shots.DEFAULT, true);
+                for (int i = 0; i < Shots.COMPONENTS.length; i++) {
+                    set(packages, self, Shots.COMPONENTS[i], false);
+                }
             } else {
                 int targetIdx = indexOf(which);
                 if (targetIdx >= 0) set(packages, self, Shots.COMPONENTS[targetIdx], true);
                 set(packages, self, Shots.DEFAULT, false);
-            }
-            for (int i = 0; i < Shots.COMPONENTS.length; i++) {
-                if (!Shots.KEYS[i].equals(which)) {
-                    set(packages, self, Shots.COMPONENTS[i], false);
+                for (int i = 0; i < Shots.COMPONENTS.length; i++) {
+                    if (!Shots.KEYS[i].equals(which)) {
+                        set(packages, self, Shots.COMPONENTS[i], false);
+                    }
                 }
             }
 

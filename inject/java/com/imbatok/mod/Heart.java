@@ -28,6 +28,14 @@ public final class Heart {
     // ------------------------------------------------------------ into the like button
 
     private static final int FLOWN=0x54544C49;
+    private static final java.util.Set<Flight> ACTIVE=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Flight,Boolean>());
+
+    /** Reset and hide every double-tap heart animation & overlay when changing ViewPager pages. */
+    public static void onPageSelected(){
+        java.util.List<Flight> list;
+        synchronized(ACTIVE){list=new java.util.ArrayList<Flight>(ACTIVE);}
+        for(Flight f:list)if(f!=null)f.finishNow();
+    }
 
     /**
      * A heart from a double tap does not just fade where it was: once TikTok
@@ -87,9 +95,16 @@ public final class Heart {
         android.graphics.drawable.Drawable copy;
         android.graphics.Bitmap picture;
         android.animation.ValueAnimator animator;
-        boolean disposed,hidden;
+        boolean disposed,hidden,hidAtEnd;
         int visibility;
-        Flight(android.view.View heart){this.heart=heart;}
+        float origAlpha=1f,origScaleX=1f,origScaleY=1f;
+        Flight(android.view.View heart){
+            this.heart=heart;
+            origAlpha=heart.getAlpha();
+            origScaleX=heart.getScaleX();
+            origScaleY=heart.getScaleY();
+            synchronized(ACTIVE){ACTIVE.add(this);}
+        }
         @Override public void onViewAttachedToWindow(android.view.View view){}
         @Override public void onViewDetachedFromWindow(android.view.View view){dispose();}
 
@@ -97,22 +112,51 @@ public final class Heart {
             if(root!=null&&copy!=null)root.getOverlay().remove(copy);
             copy=null;picture=null;root=null;
         }
+        void hideHeartView(){
+            hidAtEnd=true;
+            hidden=true;
+            heart.clearAnimation();
+            heart.setAlpha(0f);
+            heart.setScaleX(0f);
+            heart.setScaleY(0f);
+            heart.setVisibility(android.view.View.GONE);
+        }
+        void finishNow(){
+            if(animator!=null)animator.cancel();
+            animator=null;
+            removeCopy();
+            hideHeartView();
+        }
         void dispose(){
             if(disposed)return;
             disposed=true;
+            synchronized(ACTIVE){ACTIVE.remove(this);}
             if(animator!=null)animator.cancel();
+            animator=null;
             removeCopy();
             heart.removeOnAttachStateChangeListener(this);
-            if(hidden&&heart.getVisibility()==android.view.View.INVISIBLE)heart.setVisibility(visibility);
+            if(hidden){
+                if(heart.getVisibility()==android.view.View.INVISIBLE||(hidAtEnd&&heart.getVisibility()==android.view.View.GONE)){
+                    heart.setVisibility(visibility);
+                }
+                if(hidAtEnd){
+                    heart.setAlpha(origAlpha);
+                    heart.setScaleX(origScaleX);
+                    heart.setScaleY(origScaleY);
+                }
+            }
             if(heart.getTag(FLOWN)==this)heart.setTag(FLOWN,null);
         }
         void start(){
-        if(disposed||!heart.isAttachedToWindow()||!heart.isShown()){dispose();return;}
+        if(disposed||!heart.isAttachedToWindow()||!heart.isShown()){
+            if(!disposed){hideHeartView();}
+            dispose();return;
+        }
         final android.view.View like=likeButton(heart);
         if(like==null||!like.isAttachedToWindow()||!like.isShown()){dispose();return;}
         if(heart.getWidth()<=0||heart.getHeight()<=0){dispose();return;}
         final float fromW=heart.getWidth()*heart.getScaleX(),fromH=heart.getHeight()*heart.getScaleY();
-        if(fromW<=0||fromH<=0){dispose();return;}
+        if(fromW<=0||fromH<=0){hideHeartView();dispose();return;}
         // Render selected custom like glyph when custom like icon is active, otherwise snapshot TikTok's heart.
         picture=android.graphics.Bitmap.createBitmap(heart.getWidth(),heart.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas drawCanvas=new android.graphics.Canvas(picture);
@@ -150,8 +194,7 @@ public final class Heart {
         flight.addListener(new android.animation.AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(android.animation.Animator a){
                 removeCopy();animator=null;
-                // TikTok removes the original at the end of its own animation.
-                // Keep it hidden until then; detaching or reusing restores it.
+                hideHeartView();
                 if(disposed||!like.isAttachedToWindow()||!like.isShown())return;
                 like.animate().cancel();
                 like.animate().scaleX(1.22f).scaleY(1.22f).setDuration(110).withEndAction(()->

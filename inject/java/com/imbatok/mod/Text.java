@@ -1388,7 +1388,7 @@ final class Text {
     }
     // The pages of the settings, and what each is for.
     static final String PAGE_STYLE = pick("Стиль и значок", "Стиль і значок", "Style and icon");
-    static final String PAGE_STYLE_NOTE = pick("Material 3, Liquid Glass или Fluent и значок на рабочем столе", "Material 3, Liquid Glass або Fluent і значок на робочому столі", "Material 3, Liquid Glass or Fluent, and the home screen icon");
+    static final String PAGE_STYLE_NOTE = pick("Liquid Glass (iOS 26), Depth Bento (One UI 7), Spatial Dark (VisionOS) и значок на рабочем столе", "Liquid Glass (iOS 26), Depth Bento (One UI 7), Spatial Dark (VisionOS) і значок на робочому столі", "Liquid Glass (iOS 26), Depth Bento (One UI 7), Spatial Dark (VisionOS), and home screen icon");
     static final String PAGE_ACCENT_NOTE = pick("Цвет кнопок, вкладок и переключателей", "Колір кнопок, вкладок і перемикачів", "The colour of buttons, tabs and switches");
     static final String MD3_TIKTOK = pick("TikTok в стиле Material 3", "TikTok у стилі Material 3", "TikTok in Material 3 style");
     static final String PAGE_MD3_NOTE = pick("Панель, лента, профиль, входящие и комментарии", "Панель, стрічка, профіль, вхідні й коментарі", "Tab bar, feed, profile, inbox and comments");

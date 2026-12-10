@@ -86,7 +86,7 @@ final class Design {
         if(custom!=0)return custom;
         if(Themes.isEnabled())return Themes.backgroundInUse();
         int original=Skin.remembered(context).page;
-        return style().neutral?(NavBar.bright(original)<.5f?0xff1c1c1c:0xfff3f3f3):original;
+        return style().neutral?(NavBar.bright(original)<.5f?0xff0c0e16:0xfff4f6fc):original;
     }
     static int cardColour(Context context){
         int custom=AppearanceColors.get(AppearanceColors.SURFACE);
@@ -172,6 +172,9 @@ final class Design {
 
     static void window(Window window, int colour) {
         if (window == null) return;
+        window.setBackgroundDrawable(new ColorDrawable(colour));
+        View decor = window.getDecorView();
+        if (decor != null) decor.setBackgroundColor(colour);
         if (Build.VERSION.SDK_INT >= 31) {
             try {
                 window.setBackgroundBlurRadius(frosted() ? Math.round(style().windowBlur * window.getDecorView().getResources().getDisplayMetrics().density) : 0);
