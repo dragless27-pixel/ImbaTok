@@ -270,7 +270,12 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
 
         LinearLayout column = new LinearLayout(activity);
         column.setOrientation(LinearLayout.VERTICAL);
+        column.setBackgroundColor(skin.page);
         column.setTag(TAG, Boolean.TRUE);
+        try {
+            Design.window(activity.getWindow(), skin.page);
+            Themes.repaint(activity.getWindow().getDecorView());
+        } catch (Throwable ignored) {}
 
         // The container is what the fragment manager adds pages to and takes
         // them out of, so it is left exactly where it is -- the row goes above
@@ -525,23 +530,46 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         row.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 16), dp(activity, 10));
 
         GradientDrawable background = new GradientDrawable();
-        background.setColor(skin.card);
+        int cardBgColor = skin.card;
+        int strokeColor = skin.dark() ? 0x24FFFFFF : 0x14000000;
+        if (Design.frosted()) {
+            cardBgColor = Design.glass()
+                    ? (skin.dark() ? 0xCC161B2A : 0xE6FFFFFF)
+                    : (skin.dark() ? 0xCC121622 : 0xEBFFFFFF);
+            strokeColor = Design.glass()
+                    ? ((Accent.colour() & 0x00FFFFFF) | 0x55000000)
+                    : ((skin.text & 0x00FFFFFF) | 0x26000000);
+        }
+        background.setColor(cardBgColor);
         background.setCornerRadius(dp(activity, 24));
+        background.setStroke(Math.max(1, dp(activity, 1)), strokeColor);
         row.setBackground(background);
 
         android.widget.FrameLayout badge = new android.widget.FrameLayout(activity);
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor((Accent.colour() & 0x00FFFFFF) | 0x24000000);
-        badgeBg.setCornerRadius(dp(activity, 14));
+        badgeBg.setColor((Accent.colour() & 0x00FFFFFF) | 0x18000000);
+        badgeBg.setCornerRadius(dp(activity, 13));
         badge.setBackground(badgeBg);
+        badge.setClipToOutline(true);
 
         ImageView glyph = new ImageView(activity);
-        glyph.setImageDrawable(new ImbaMiniLogo(Accent.colour(), false));
-        glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap brandLogo = null;
+        try {
+            brandLogo = Launcher.preview(Launcher.chosen());
+            if (brandLogo == null) brandLogo = Launcher.preview(Launcher.DEFAULT);
+        } catch (Throwable ignored) {}
+        if (brandLogo != null) {
+            glyph.setImageBitmap(brandLogo);
+            glyph.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            badge.addView(glyph, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        } else {
+            glyph.setImageDrawable(new ImbaMiniLogo(Accent.colour(), false));
+            glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            badge.addView(glyph, new android.widget.FrameLayout.LayoutParams(
+                    dp(activity, 28), dp(activity, 28), Gravity.CENTER));
+        }
         glyph.setContentDescription("ImbaTok");
-        android.widget.FrameLayout.LayoutParams gp = new android.widget.FrameLayout.LayoutParams(
-                dp(activity, 28), dp(activity, 28), Gravity.CENTER);
-        badge.addView(glyph, gp);
         row.addView(badge, new LinearLayout.LayoutParams(dp(activity, 42), dp(activity, 42)));
 
         LinearLayout words = new LinearLayout(activity);

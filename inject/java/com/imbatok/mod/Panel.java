@@ -82,6 +82,7 @@ final class Panel {
             background.setStroke(dp(1), (skin.text & 0xFFFFFF) | 0x18000000);
         }
         card.setBackground(background);
+        card.setClipToOutline(true);
 
         if (title != null && title.length() > 0) {
             TextView head = new TextView(context);

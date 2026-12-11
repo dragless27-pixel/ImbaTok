@@ -744,19 +744,30 @@ class Build:
         self.detail("%d icons to choose from" % len(rows))
 
     def add_icon_choices(self, apk: Apk, arsc: Arsc, manifest: Axml):
-        """Put all 6 adaptive icons in package 0x30 and bind <application> + all aliases cleanly."""
+        """Put all 6 adaptive icons into app package 0x7F (or 0x30 fallback) and bind <application> + all aliases cleanly."""
         import io as _io
         from PIL import Image
         from . import vector as vector_module
         entry, target = manifest_module.launcher_entry(manifest)
         label = LABEL
 
+        arsc_bytes = arsc.build()
+        plan = resadd.plan_app_package_ids(arsc_bytes, resadd.APP_PACKAGE_ID)
+        use_app_pkg = plan is not None
+        if use_app_pkg:
+            drawable_tid, old_d_count, mipmap_tid, old_m_count = plan
+            pkg_id = resadd.APP_PACKAGE_ID
+            d_base = old_d_count
+        else:
+            drawable_tid, d_base, mipmap_tid, old_m_count = 1, 0, 2, 0
+            pkg_id = self.ICON_PACKAGE
+
         layer_entries = []
         adaptive_entries = []
         layer_idx = 0
         for index, (key, _label) in enumerate(self.ICONS):
             # Only a 48px mdpi rounded PNG fallback in mipmap (no xxxhdpi square PNG!)
-            legacy_path = "res/imbatok/%s_mdpi.png" % key
+            legacy_path = ("res/mipmap-mdpi-v4/ic_imbatok_%s.png" % key) if use_app_pkg else ("res/imbatok/%s_mdpi.png" % key)
             with Image.open(self._icon_files()[index]) as im:
                 buf = _io.BytesIO()
                 im.convert("RGBA").resize((48, 48), Image.LANCZOS).save(buf, "PNG", optimize=True)
@@ -764,43 +775,51 @@ class Build:
 
             if key == "amoled":
                 # Solid 108dp #FF000000 vector background prevents SplashScreen bitmap stretch on launch
-                bg_path = "res/imbatok/amoled_bg.xml"
+                bg_path = "res/drawable/ic_imbatok_amoled_bg.xml" if use_app_pkg else "res/imbatok/amoled_bg.xml"
                 apk.add(bg_path, vector_module.build(108, [(0xFF000000, "M0,0H108V108H0Z")]))
                 layer_entries.append(("ic_imbatok_amoled_bg", bg_path, True))
             else:
-                bg_path = "res/imbatok/%s_bg.png" % key
+                bg_path = ("res/drawable-xxxhdpi-v4/ic_imbatok_%s_bg.png" % key) if use_app_pkg else ("res/imbatok/%s_bg.png" % key)
                 with open(os.path.join(self.root, "icons", "launcher", key + "_bg.png"), "rb") as handle:
                     apk.add(bg_path, handle.read())
                 layer_entries.append(("ic_imbatok_" + key + "_bg", bg_path, False))
 
             for suffix in ("_fg.png", "_mono.png"):
-                path_in_apk = "res/imbatok/%s%s" % (key, suffix)
+                path_in_apk = ("res/drawable-xxxhdpi-v4/ic_imbatok_%s%s" % (key, suffix)) if use_app_pkg else ("res/imbatok/%s%s" % (key, suffix))
                 src_layer = os.path.join(self.root, "icons", "launcher", key + suffix)
                 with open(src_layer, "rb") as handle:
                     apk.add(path_in_apk, handle.read())
                 layer_entries.append(("ic_imbatok_" + key + suffix[:-4], path_in_apk, False))
 
-            bg_id = (self.ICON_PACKAGE << 24) | (1 << 16) | layer_idx
-            fg_id = (self.ICON_PACKAGE << 24) | (1 << 16) | (layer_idx + 1)
-            mono_id = (self.ICON_PACKAGE << 24) | (1 << 16) | (layer_idx + 2)
+            bg_id = (pkg_id << 24) | (drawable_tid << 16) | (d_base + layer_idx)
+            fg_id = (pkg_id << 24) | (drawable_tid << 16) | (d_base + layer_idx + 1)
+            mono_id = (pkg_id << 24) | (drawable_tid << 16) | (d_base + layer_idx + 2)
             layer_idx += 3
 
-            xml_path = "res/imbatok/%s_adaptive.xml" % key
+            xml_path = ("res/mipmap-anydpi-v26/ic_imbatok_%s.xml" % key) if use_app_pkg else ("res/imbatok/%s_adaptive.xml" % key)
             apk.add(xml_path, vector_module.build_adaptive(bg_id, fg_id, mono_id))
             adaptive_entries.append(("ic_imbatok_" + key, legacy_path, xml_path))
 
-        extended = resadd.add_adaptive_package(
-            arsc.build(), self.ICON_PACKAGE, layer_entries, adaptive_entries, "imbatok"
-        )
-        self.detail("%d adaptive icons added to package 0x%02X (single-package layout)"
-                    % (len(adaptive_entries), self.ICON_PACKAGE))
+        if use_app_pkg:
+            extended, mipmap_ids, _layer_ids = resadd.add_adaptive_into_app_package(
+                arsc_bytes, layer_entries, adaptive_entries, package_id=pkg_id
+            )
+            self.detail("%d adaptive icons added natively into package 0x%02X (drawable=%d, mipmap=%d)"
+                        % (len(adaptive_entries), pkg_id, drawable_tid, mipmap_tid))
+        else:
+            extended = resadd.add_adaptive_package(
+                arsc_bytes, pkg_id, layer_entries, adaptive_entries, "imbatok"
+            )
+            mipmap_ids = [(pkg_id << 24) | (mipmap_tid << 16) | index for index in range(len(self.ICONS))]
+            self.detail("%d adaptive icons added to package 0x%02X (fallback layout)"
+                        % (len(adaptive_entries), pkg_id))
 
-        # Bind <application> & TikTok's default launcher entry to package 0x30's Classic anydpi-v26 XML
-        classic_res_id = (self.ICON_PACKAGE << 24) | (2 << 16) | 0
+        # Bind <application> & TikTok's default launcher entry to Classic anydpi-v26 XML
+        classic_res_id = mipmap_ids[0]
         manifest_module.set_app_icons(manifest, classic_res_id)
 
         for index, (key, name) in enumerate(self.ICONS):
-            res_id = (self.ICON_PACKAGE << 24) | (2 << 16) | index
+            res_id = mipmap_ids[index]
             manifest_module.add_icon_alias(
                 manifest, "%s%d" % (self.ICON_ALIAS, index), target, res_id,
                 label, enabled=False)

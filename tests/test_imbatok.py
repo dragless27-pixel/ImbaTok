@@ -542,6 +542,7 @@ class AccentSourceTest(unittest.TestCase):
                               "SettingsRow.java")
         with open(source, encoding="utf-8") as handle:
             java = handle.read()
+        self.assertIn("Launcher.preview(", java)
         self.assertIn("new ImbaMiniLogo(", java)
         self.assertNotIn('glyph.setText("♪")', java)
         logo = os.path.join(ROOT, "inject", "java", "com", "imbatok", "mod", "ImbaMiniLogo.java")

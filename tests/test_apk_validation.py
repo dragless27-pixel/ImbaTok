@@ -243,6 +243,143 @@ class ApkValidationTests(unittest.TestCase):
                 self.assertIn("@0x30020000", tree)
                 self.assertIn("@0x30020001", tree)
 
+    def test_native_0x7f_package_adaptive_icons_aapt2_roundtrip(self):
+        import io as _io
+        import shutil
+        import subprocess
+        from PIL import Image
+
+        aapt2 = shutil.which("aapt2")
+        if not aapt2:
+            for cand in (
+                r"C:\Users\Legion\AppData\Local\Android\Sdk\build-tools\35.0.0\aapt2.exe",
+                r"C:\Users\Legion\AppData\Local\Android\Sdk\build-tools\37.0.0\aapt2.exe",
+            ):
+                if os.path.isfile(cand):
+                    aapt2 = cand
+                    break
+        android_jar = r"C:\Users\Legion\AppData\Local\Android\Sdk\platforms\android-35\android.jar"
+        if not aapt2 or not os.path.isfile(aapt2) or not os.path.isfile(android_jar):
+            self.skipTest("Android SDK aapt2 / android.jar not available")
+
+        buf = _io.BytesIO()
+        Image.new("RGBA", (192, 192), (10, 20, 30, 255)).save(buf, "PNG")
+        sample_png = buf.getvalue()
+        small_buf = _io.BytesIO()
+        Image.new("RGBA", (48, 48), (10, 20, 30, 255)).save(small_buf, "PNG")
+        mdpi_png = small_buf.getvalue()
+        vec_xml = vector.build(108, [(0xFF000000, "M0,0H108V108H0Z")])
+
+        keys = ("classic", "light", "material_you", "liquid_glass", "amoled", "neon_pulse")
+
+        for sparse in (False, True):
+            with self.subTest(sparse=sparse):
+                with tempfile.TemporaryDirectory() as td:
+                    res_dir = os.path.join(td, "res")
+                    for d in ("drawable", "drawable-xxxhdpi", "mipmap-mdpi", "mipmap-anydpi-v26"):
+                        os.makedirs(os.path.join(res_dir, d), exist_ok=True)
+                    with open(os.path.join(res_dir, "drawable-xxxhdpi", "ic_orig_bg.png"), "wb") as f:
+                        f.write(sample_png)
+                    with open(os.path.join(res_dir, "drawable", "ic_orig_vec.xml"), "w", encoding="utf-8") as f:
+                        f.write('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FF000000" android:pathData="M0,0h24v24h-24z"/></vector>')
+                    with open(os.path.join(res_dir, "mipmap-mdpi", "ic_launcher.png"), "wb") as f:
+                        f.write(mdpi_png)
+                    with open(os.path.join(res_dir, "mipmap-anydpi-v26", "ic_launcher.xml"), "w", encoding="utf-8") as f:
+                        f.write('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_orig_bg"/><foreground android:drawable="@drawable/ic_orig_vec"/></adaptive-icon>')
+
+                    man_xml = os.path.join(td, "AndroidManifest.xml")
+                    with open(man_xml, "w", encoding="utf-8") as f:
+                        f.write(
+                            '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+                            'package="com.zhiliaoapp.musically" android:versionCode="1" android:versionName="1.0">'
+                            '<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>'
+                            '<application android:label="TikTok" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher">'
+                            '<activity android:name="com.ss.android.ugc.aweme.main.MainActivity" android:exported="true">'
+                            '<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>'
+                            '</activity></application></manifest>'
+                        )
+                    flat = os.path.join(td, "compiled.zip")
+                    subprocess.run([aapt2, "compile", "--dir", res_dir, "-o", flat], check=True)
+                    base_apk = os.path.join(td, "base.apk")
+                    link_cmd = [aapt2, "link", "-I", android_jar, "--manifest", man_xml, "-o", base_apk, flat]
+                    if sparse:
+                        link_cmd.append("--enable-sparse-encoding")
+                    subprocess.run(link_cmd, check=True)
+
+                    apk = apkzip.Apk(base_apk)
+                    try:
+                        doc = axml.Axml.parse(apk.read("AndroidManifest.xml"))
+                        _entry, target = manifest.launcher_entry(doc)
+                        arsc_bytes = apk.read("resources.arsc")
+
+                        plan = resadd.plan_app_package_ids(arsc_bytes, resadd.APP_PACKAGE_ID)
+                        self.assertIsNotNone(plan)
+                        drawable_tid, old_d_count, mipmap_tid, old_m_count = plan
+
+                        layer_entries = []
+                        adaptive_entries = []
+                        layer_idx = 0
+                        for key in keys:
+                            legacy_path = f"res/mipmap-mdpi-v4/ic_imbatok_{key}.png"
+                            apk.add(legacy_path, mdpi_png)
+                            if key == "amoled":
+                                bg_path = "res/drawable/ic_imbatok_amoled_bg.xml"
+                                apk.add(bg_path, vec_xml)
+                                layer_entries.append(("ic_imbatok_amoled_bg", bg_path, True))
+                            else:
+                                bg_path = f"res/drawable-xxxhdpi-v4/ic_imbatok_{key}_bg.png"
+                                apk.add(bg_path, sample_png)
+                                layer_entries.append((f"ic_imbatok_{key}_bg", bg_path, False))
+                            for suffix in ("_fg.png", "_mono.png"):
+                                lp = f"res/drawable-xxxhdpi-v4/ic_imbatok_{key}{suffix}"
+                                apk.add(lp, sample_png)
+                                layer_entries.append((f"ic_imbatok_{key}{suffix[:-4]}", lp, False))
+
+                            bg_id = (0x7F << 24) | (drawable_tid << 16) | (old_d_count + layer_idx)
+                            fg_id = (0x7F << 24) | (drawable_tid << 16) | (old_d_count + layer_idx + 1)
+                            mono_id = (0x7F << 24) | (drawable_tid << 16) | (old_d_count + layer_idx + 2)
+                            layer_idx += 3
+
+                            xml_path = f"res/mipmap-anydpi-v26/ic_imbatok_{key}.xml"
+                            apk.add(xml_path, vector.build_adaptive(bg_id, fg_id, mono_id))
+                            adaptive_entries.append((f"ic_imbatok_{key}", legacy_path, xml_path))
+
+                        extended, mipmap_ids, _layer_ids = resadd.add_adaptive_into_app_package(
+                            arsc_bytes, layer_entries, adaptive_entries, package_id=0x7F
+                        )
+                        self.assertEqual(len(mipmap_ids), 6)
+                        for idx_m, rid in enumerate(mipmap_ids):
+                            self.assertEqual((rid >> 24) & 0xFF, 0x7F)
+                            self.assertEqual((rid >> 16) & 0xFF, mipmap_tid)
+                            self.assertEqual(rid & 0xFFFF, old_m_count + idx_m)
+
+                        manifest.set_app_icons(doc, mipmap_ids[0])
+                        for idx_m, rid in enumerate(mipmap_ids):
+                            manifest.add_icon_alias(doc, f"com.imbatok.mod.Icon{idx_m}", target, rid, "ImbaTok", False)
+
+                        apk.replace("AndroidManifest.xml", doc.build())
+                        apk.replace("resources.arsc", extended, apkzip.STORED)
+                        out_apk = os.path.join(td, "out.apk")
+                        apk.write(out_apk)
+                    finally:
+                        apk.close()
+
+                    report = validate.validate_apk(out_apk, require_signature_block=False)
+                    self.assertTrue(any("resources.arsc ok" in r for r in report), report)
+
+                    res_dump = subprocess.run([aapt2, "dump", "resources", out_apk], capture_output=True, text=True, check=True).stdout
+                    for key, rid in zip(keys, mipmap_ids):
+                        self.assertIn(f"0x{rid:08x}", res_dump)
+                        self.assertIn(f"res/mipmap-anydpi-v26/ic_imbatok_{key}.xml", res_dump)
+                        self.assertIn(f"res/mipmap-mdpi-v4/ic_imbatok_{key}.png", res_dump)
+
+                    badging = subprocess.run([aapt2, "dump", "badging", out_apk], capture_output=True, text=True, check=True).stdout
+                    self.assertIn("application-icon-", badging)
+
+                    tree = subprocess.run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", out_apk], capture_output=True, text=True, check=True).stdout
+                    self.assertIn(f"@0x{mipmap_ids[0]:08x}", tree)
+                    self.assertIn(f"@0x{mipmap_ids[4]:08x}", tree)
+
 
 if __name__ == "__main__":
     unittest.main()

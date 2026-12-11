@@ -36,6 +36,10 @@ DENSITY_MDPI = 160
 DENSITY_XXXHIGH = 640
 DENSITY_ANY = 0xFFFE
 NO_ENTRY32 = 0xFFFFFFFF
+NO_ENTRY16 = 0xFFFF
+APP_PACKAGE_ID = 0x7F
+FLAG_SPARSE = 0x01
+FLAG_OFFSET16 = 0x02
 
 
 def _existing_packages(data: bytes) -> Tuple[Set[int], Set[str]]:
@@ -227,6 +231,379 @@ def add_adaptive_package(data: bytes, package_id: int,
     struct.pack_into("<I", out, 8, package_count + 1)
     struct.pack_into("<I", out, 4, len(out))
     return bytes(out)
+
+
+def _read_len_raw(data: bytes, pos: int, utf8: bool) -> Tuple[int, int]:
+    if utf8:
+        first = data[pos]
+        if first & 0x80:
+            return ((first & 0x7F) << 8) | data[pos + 1], pos + 2
+        return first, pos + 1
+    first = struct.unpack_from("<H", data, pos)[0]
+    if first & 0x8000:
+        second = struct.unpack_from("<H", data, pos + 2)[0]
+        return ((first & 0x7FFF) << 16) | second, pos + 4
+    return first, pos + 2
+
+
+def _read_pool_strings_raw(data: bytes, pool_at: int) -> List[str]:
+    kind, header_size, _size = struct.unpack_from("<HHI", data, pool_at)
+    if kind != RES_STRING_POOL:
+        return []
+    count, _sc, flags, strings_start, _styles = struct.unpack_from("<5I", data, pool_at + 8)
+    utf8 = bool(flags & UTF8_FLAG)
+    offsets = struct.unpack_from("<%dI" % count, data, pool_at + header_size)
+    base = pool_at + strings_start
+    out: List[str] = []
+    for off in offsets:
+        p = base + off
+        if utf8:
+            _chars, p = _read_len_raw(data, p, True)
+            nbytes, p = _read_len_raw(data, p, True)
+            out.append(data[p : p + nbytes].decode("utf-8", "replace"))
+        else:
+            nchars, p = _read_len_raw(data, p, False)
+            out.append(data[p : p + nchars * 2].decode("utf-16-le", "replace"))
+    return out
+
+
+def _find_package_span(data: bytes, package_id: int) -> Optional[Tuple[int, int, int]]:
+    kind, header_size, total_size = struct.unpack_from("<HHI", data, 0)
+    if kind != RES_TABLE:
+        return None
+    pos = header_size
+    limit = min(len(data), total_size)
+    while pos + 8 <= limit:
+        ctype, chdr, csize = struct.unpack_from("<HHI", data, pos)
+        if csize < 8:
+            break
+        if ctype == RES_TABLE_PACKAGE and pos + 268 <= limit:
+            pid = struct.unpack_from("<I", data, pos + 8)[0]
+            if pid == package_id:
+                return pos, chdr, csize
+        pos += csize
+    return None
+
+
+def _type_spec_count(pkg_bytes: bytes, pkg_hdr: int, type_id: int) -> Optional[int]:
+    sub = pkg_hdr
+    limit = len(pkg_bytes)
+    while sub + 16 <= limit:
+        st, _shdr, ssize = struct.unpack_from("<HHI", pkg_bytes, sub)
+        if ssize < 8:
+            break
+        if st == RES_TABLE_TYPE_SPEC and pkg_bytes[sub + 8] == type_id:
+            return struct.unpack_from("<I", pkg_bytes, sub + 12)[0]
+        sub += ssize
+    return None
+
+
+def plan_app_package_ids(data: bytes, package_id: int = APP_PACKAGE_ID) -> Optional[Tuple[int, int, int, int]]:
+    """Return `(drawable_type_id, drawable_count, mipmap_type_id, mipmap_count)` in package `0x7F`."""
+    span = _find_package_span(data, package_id)
+    if span is None:
+        return None
+    pos, chdr, csize = span
+    pkg = data[pos : pos + csize]
+    type_strings_off, _lpt, _kso, _lpk = struct.unpack_from("<4I", pkg, 268)
+    if not type_strings_off:
+        return None
+    type_names = _read_pool_strings_raw(pkg, type_strings_off)
+    try:
+        drawable_tid = type_names.index("drawable") + 1
+        mipmap_tid = type_names.index("mipmap") + 1
+    except ValueError:
+        return None
+    d_count = _type_spec_count(pkg, chdr, drawable_tid)
+    m_count = _type_spec_count(pkg, chdr, mipmap_tid)
+    if d_count is None or m_count is None:
+        return None
+    if d_count > 0xFFFF or m_count > 0xFFFF:
+        return None
+    return drawable_tid, d_count, mipmap_tid, m_count
+
+
+def _config_matches(chunk: bytes, density: int, sdk: int) -> bool:
+    if len(chunk) < 26:
+        return False
+    cfg_size = struct.unpack_from("<I", chunk, 20)[0]
+    if cfg_size < 26 or 20 + cfg_size > len(chunk):
+        return False
+    cfg = chunk[20 : 20 + cfg_size]
+    if struct.unpack_from("<H", cfg, 14)[0] != density:
+        return False
+    if struct.unpack_from("<H", cfg, 24)[0] != sdk:
+        return False
+    # All config bytes outside size[0..4], density[14..16], sdkVersion[24..26] must be 0
+    for idx in range(4, len(cfg)):
+        if idx in (14, 15, 24, 25):
+            continue
+        if cfg[idx] != 0:
+            return False
+    return True
+
+
+def _extend_existing_type_chunk(
+    chunk: bytes,
+    old_spec_count: int,
+    new_items: List[Tuple[int, Optional[int]]],
+) -> bytes:
+    """Append `(key_index, global_string_index_or_None)` entries to an existing RES_TABLE_TYPE chunk.
+
+    Handles standard 32-bit offsets, FLAG_OFFSET16 (upgraded safely to 32-bit), and FLAG_SPARSE.
+    """
+    _ctype, hdr_size, _csize = struct.unpack_from("<HHI", chunk, 0)
+    type_id = chunk[8]
+    flags = chunk[9]
+    res0 = struct.unpack_from("<H", chunk, 10)[0]
+    old_count, entries_start = struct.unpack_from("<II", chunk, 12)
+    header_prefix = bytearray(chunk[:hdr_size])
+    entries_data = bytearray(chunk[entries_start:])
+    while len(entries_data) % 4:
+        entries_data.append(0)
+
+    if flags & FLAG_SPARSE:
+        pairs: List[Tuple[int, int]] = [
+            struct.unpack_from("<HH", chunk, hdr_size + i * 4)
+            for i in range(old_count)
+        ]
+        can_stay_sparse = True
+        new_pairs: List[Tuple[int, int]] = []
+        temp_entries = bytearray(entries_data)
+        for offset_i, (key_idx, str_idx) in enumerate(new_items):
+            if str_idx is None:
+                continue
+            entry_id = old_spec_count + offset_i
+            div4 = len(temp_entries) // 4
+            if entry_id >= 0x10000 or div4 >= 0xFFFF:
+                can_stay_sparse = False
+                break
+            new_pairs.append((entry_id, div4))
+            temp_entries.extend(struct.pack("<HHI", 8, 0, key_idx))
+            temp_entries.extend(struct.pack("<HBBI", 8, 0, TYPE_STRING, str_idx))
+
+        if can_stay_sparse:
+            all_pairs = pairs + new_pairs
+            new_offsets = bytearray()
+            for idx_p, off_d4 in all_pairs:
+                new_offsets.extend(struct.pack("<HH", idx_p, off_d4))
+            new_entries_start = hdr_size + len(new_offsets)
+            out = bytearray(header_prefix)
+            struct.pack_into("<I", out, 4, new_entries_start + len(temp_entries))
+            out[8] = type_id
+            out[9] = flags
+            struct.pack_into("<H", out, 10, res0)
+            struct.pack_into("<II", out, 12, len(all_pairs), new_entries_start)
+            out.extend(new_offsets)
+            out.extend(temp_entries)
+            return bytes(out)
+
+        # Fallback: convert dense 32-bit if offset > 256 KB
+        off_list: List[int] = [NO_ENTRY32] * old_spec_count
+        for idx_p, off_d4 in pairs:
+            if idx_p < old_spec_count:
+                off_list[idx_p] = off_d4 * 4
+        flags &= ~FLAG_SPARSE
+    elif flags & FLAG_OFFSET16:
+        raw16 = struct.unpack_from("<%dH" % old_count, chunk, hdr_size)
+        off_list = [NO_ENTRY32 if v == NO_ENTRY16 else v * 4 for v in raw16]
+        if len(off_list) < old_spec_count:
+            off_list.extend([NO_ENTRY32] * (old_spec_count - len(off_list)))
+        flags &= ~FLAG_OFFSET16
+    else:
+        off_list = list(struct.unpack_from("<%dI" % old_count, chunk, hdr_size))
+        if len(off_list) < old_spec_count:
+            off_list.extend([NO_ENTRY32] * (old_spec_count - len(off_list)))
+
+    for key_idx, str_idx in new_items:
+        if str_idx is None:
+            off_list.append(NO_ENTRY32)
+        else:
+            off_list.append(len(entries_data))
+            entries_data.extend(struct.pack("<HHI", 8, 0, key_idx))
+            entries_data.extend(struct.pack("<HBBI", 8, 0, TYPE_STRING, str_idx))
+
+    new_offsets = struct.pack("<%dI" % len(off_list), *off_list)
+    new_entries_start = hdr_size + len(new_offsets)
+    out = bytearray(header_prefix)
+    struct.pack_into("<I", out, 4, new_entries_start + len(entries_data))
+    out[8] = type_id
+    out[9] = flags
+    struct.pack_into("<H", out, 10, res0)
+    struct.pack_into("<II", out, 12, len(off_list), new_entries_start)
+    out.extend(new_offsets)
+    out.extend(entries_data)
+    return bytes(out)
+
+
+def _build_full_type_chunk(
+    type_id: int,
+    old_spec_count: int,
+    new_items: List[Tuple[int, Optional[int]]],
+    density: int,
+    sdk: int,
+) -> bytes:
+    """Create a brand new RES_TABLE_TYPE chunk padded with NO_ENTRY32 for prior entries."""
+    prefix_none: List[Optional[int]] = [None] * old_spec_count
+    prefix_keys: List[int] = [0] * old_spec_count
+    all_strs: List[Optional[int]] = prefix_none + [s for _k, s in new_items]
+    all_keys: List[int] = prefix_keys + [k for k, _s in new_items]
+    return _type(len(all_strs), all_strs, sdk=sdk, type_id=type_id, key_indexes=all_keys, density=density)
+
+
+def add_adaptive_into_app_package(
+    data: bytes,
+    layer_entries: List[tuple],
+    adaptive_entries: List[tuple],
+    package_id: int = APP_PACKAGE_ID,
+) -> Tuple[bytes, List[int], List[int]]:
+    """Append adaptive icon drawables and mipmaps directly into TikTok's own `0x7F` package.
+
+    Preserves every existing resource ID and config chunk in `0x7F`, merging new configs
+    into matching existing `RES_TABLE_TYPE` chunks or inserting missing config chunks cleanly.
+    Returns `(new_arsc_bytes, mipmap_res_ids, layer_res_ids)`.
+    """
+    kind, header, _size = struct.unpack_from("<HHI", data, 0)
+    if kind != RES_TABLE or not layer_entries or not adaptive_entries:
+        raise ValueError("not a resource table or missing entries")
+    plan = plan_app_package_ids(data, package_id)
+    if plan is None:
+        raise ValueError("package 0x%02X missing drawable/mipmap types" % package_id)
+    drawable_tid, old_d_count, mipmap_tid, old_m_count = plan
+
+    norm_layers = []
+    for item in layer_entries:
+        if len(item) == 2:
+            norm_layers.append((item[0], item[1], False))
+        else:
+            norm_layers.append((item[0], item[1], bool(item[2])))
+
+    layer_paths = [p for _n, p, _v in norm_layers]
+    legacy_paths = [r[1] for r in adaptive_entries]
+    xml_paths = [r[2] for r in adaptive_entries]
+    all_paths = layer_paths + legacy_paths + xml_paths
+
+    # 1. Append paths to global string pool (moves all packages by delta, package bytes intact)
+    grown, first_str = _append_strings(data, header, all_paths)
+    struct.pack_into("<I", grown, 4, len(grown))
+    nl = len(norm_layers)
+    na = len(adaptive_entries)
+    layer_str_idxs = list(range(first_str, first_str + nl))
+    legacy_str_idxs = list(range(first_str + nl, first_str + nl + na))
+    xml_str_idxs = list(range(first_str + nl + na, first_str + nl + 2 * na))
+
+    # 2. Extract target package chunk and locate its offsets
+    span = _find_package_span(grown, package_id)
+    assert span is not None
+    pkg_pos, pkg_hdr, pkg_size = span
+    pkg = bytearray(grown[pkg_pos : pkg_pos + pkg_size])
+
+    type_strings_off, last_pub_type, key_strings_off, last_pub_key = struct.unpack_from("<4I", pkg, 268)
+    old_key_pool_size = struct.unpack_from("<I", pkg, key_strings_off + 4)[0]
+    new_keys = [n for n, _p, _v in norm_layers] + [r[0] for r in adaptive_entries]
+
+    # Grow keyStrings inside pkg
+    pkg_grown_keys, first_key = _append_strings(bytes(pkg), key_strings_off, new_keys)
+    new_key_pool_size = struct.unpack_from("<I", pkg_grown_keys, key_strings_off + 4)[0]
+    key_delta = new_key_pool_size - old_key_pool_size
+    if type_strings_off > key_strings_off:
+        type_strings_off += key_delta
+    if last_pub_key:
+        last_pub_key = first_key + len(new_keys)
+
+    layer_key_idxs = list(range(first_key, first_key + nl))
+    mipmap_key_idxs = list(range(first_key + nl, first_key + nl + na))
+
+    # 3. Walk type/typeSpec subchunks of pkg_grown_keys (they all come after typeStrings and keyStrings)
+    type_end = type_strings_off + struct.unpack_from("<I", pkg_grown_keys, type_strings_off + 4)[0]
+    key_end = key_strings_off + new_key_pool_size
+    first_sub = max(pkg_hdr, type_end, key_end)
+
+    has_vectors = any(is_vec for _n, _p, is_vec in norm_layers)
+    layer_default_items: List[Tuple[int, Optional[int]]] = [
+        (layer_key_idxs[i], layer_str_idxs[i] if norm_layers[i][2] else None)
+        for i in range(nl)
+    ]
+    layer_xxxhdpi_items: List[Tuple[int, Optional[int]]] = [
+        (layer_key_idxs[i], None if norm_layers[i][2] else layer_str_idxs[i])
+        for i in range(nl)
+    ]
+    mipmap_mdpi_items: List[Tuple[int, Optional[int]]] = [
+        (mipmap_key_idxs[i], legacy_str_idxs[i]) for i in range(na)
+    ]
+    mipmap_anydpi_items: List[Tuple[int, Optional[int]]] = [
+        (mipmap_key_idxs[i], xml_str_idxs[i]) for i in range(na)
+    ]
+
+    targets: Dict[Tuple[int, int, int], Tuple[int, List[Tuple[int, Optional[int]]]]] = {}
+    if has_vectors:
+        targets[(drawable_tid, 0, 0)] = (old_d_count, layer_default_items)
+    targets[(drawable_tid, DENSITY_XXXHIGH, 0)] = (old_d_count, layer_xxxhdpi_items)
+    targets[(mipmap_tid, DENSITY_MDPI, 0)] = (old_m_count, mipmap_mdpi_items)
+    targets[(mipmap_tid, DENSITY_ANY, 26)] = (old_m_count, mipmap_anydpi_items)
+
+    # Parse all sub-chunks into list so we can update in place and insert missing configs in canonical type order
+    subchunks: List[Tuple[int, bytes]] = []  # (type_id_or_0, chunk_bytes)
+    pos = first_sub
+    limit = len(pkg_grown_keys)
+    matched_targets: Set[Tuple[int, int, int]] = set()
+
+    while pos + 8 <= limit:
+        st, _shdr, ssize = struct.unpack_from("<HHI", pkg_grown_keys, pos)
+        if ssize < 8:
+            break
+        raw_chunk = bytes(pkg_grown_keys[pos : pos + ssize])
+        tid = raw_chunk[8] if st in (RES_TABLE_TYPE, RES_TABLE_TYPE_SPEC) else 0
+        if st == RES_TABLE_TYPE_SPEC:
+            if tid == drawable_tid:
+                c = bytearray(raw_chunk)
+                struct.pack_into("<I", c, 4, len(c) + 4 * nl)
+                struct.pack_into("<I", c, 12, old_d_count + nl)
+                flag = ACONFIGURATION_DENSITY
+                c.extend(struct.pack("<%dI" % nl, *([flag] * nl)))
+                raw_chunk = bytes(c)
+            elif tid == mipmap_tid:
+                c = bytearray(raw_chunk)
+                struct.pack_into("<I", c, 4, len(c) + 4 * na)
+                struct.pack_into("<I", c, 12, old_m_count + na)
+                flag = ACONFIGURATION_VERSION | ACONFIGURATION_DENSITY
+                c.extend(struct.pack("<%dI" % na, *([flag] * na)))
+                raw_chunk = bytes(c)
+        elif st == RES_TABLE_TYPE:
+            for (t_tid, t_den, t_sdk), (t_old_cnt, t_items) in targets.items():
+                if tid == t_tid and (t_tid, t_den, t_sdk) not in matched_targets and _config_matches(raw_chunk, t_den, t_sdk):
+                    raw_chunk = _extend_existing_type_chunk(raw_chunk, t_old_cnt, t_items)
+                    matched_targets.add((t_tid, t_den, t_sdk))
+                    break
+        subchunks.append((tid, raw_chunk))
+        pos += ssize
+
+    # Insert any missing target config chunks right after the last chunk of their type_id
+    for (t_tid, t_den, t_sdk), (t_old_cnt, t_items) in targets.items():
+        if (t_tid, t_den, t_sdk) in matched_targets:
+            continue
+        new_chunk = _build_full_type_chunk(t_tid, t_old_cnt, t_items, t_den, t_sdk)
+        insert_at = len(subchunks)
+        for idx_c in range(len(subchunks) - 1, -1, -1):
+            if subchunks[idx_c][0] == t_tid:
+                insert_at = idx_c + 1
+                break
+        subchunks.insert(insert_at, (t_tid, new_chunk))
+
+    new_pkg = bytearray(pkg_grown_keys[:first_sub])
+    for _tid, chunk_b in subchunks:
+        new_pkg.extend(chunk_b)
+    struct.pack_into("<I", new_pkg, 4, len(new_pkg))
+    struct.pack_into("<4I", new_pkg, 268, type_strings_off, last_pub_type, key_strings_off, last_pub_key)
+
+    out = bytearray(grown[:pkg_pos])
+    out.extend(new_pkg)
+    out.extend(grown[pkg_pos + pkg_size :])
+    struct.pack_into("<I", out, 4, len(out))
+
+    layer_ids = [(package_id << 24) | (drawable_tid << 16) | (old_d_count + i) for i in range(nl)]
+    mipmap_ids = [(package_id << 24) | (mipmap_tid << 16) | (old_m_count + i) for i in range(na)]
+    return bytes(out), mipmap_ids, layer_ids
 
 
 def _append_strings(data: bytes, pool_at: int, strings: List[str]):

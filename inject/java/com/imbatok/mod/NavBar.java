@@ -434,6 +434,8 @@ final class NavBar {
         private int ground = Color.BLACK, accent;
         private Drawable sampledFrom;
         private long sampledAt;
+        private int forceSamples;
+        private int lastSelectedIdx = -1;
         /** Until when the bar is back in sight after a touch where it was. */
         private long peekUntil;
         private boolean listening;
@@ -476,12 +478,17 @@ final class NavBar {
                 animates = Motion.enabled(bar.getContext());
             }
             boolean animated = animates;
-            for (Tab tab : tabs) {
+            boolean selectionChanged = false;
+            int selectedIdx = -1;
+            for (int ti = 0; ti < tabs.length; ti++) {
+                Tab tab = tabs[ti];
+                if (tab.view.isSelected()) selectedIdx = ti;
                 float target = tab.view.isSelected() ? 1f : 0f;
                 if (target != tab.to) {
                     tab.from = tab.open;
                     tab.to = target;
                     tab.since = now;
+                    selectionChanged = true;
                 }
                 if (tab.open != tab.to) {
                     float passed = animated && worn ? (now - tab.since) / (float) OPENING : 1f;
@@ -574,6 +581,16 @@ final class NavBar {
                 faceShader = picture == null ? null : new android.graphics.BitmapShader(picture,
                         android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
                 changed = true;
+            }
+            if (selectionChanged || (selectedIdx >= 0 && selectedIdx != lastSelectedIdx)) {
+                lastSelectedIdx = selectedIdx;
+                sampledAt = 0L;
+                forceSamples = 6;
+                if (selectedIdx >= 0 && selectedIdx < tabs.length
+                        && tabs[selectedIdx].kind == HOME && NavBar.bright(ground) >= 0.5f) {
+                    ground = Color.BLACK;
+                    changed = true;
+                }
             }
             int under = under(bar, now), tint = Accent.colour();
             if (under != ground || tint != accent) {
@@ -737,6 +754,11 @@ final class NavBar {
          * is seen over, and both were dark on a light profile.
          */
         private int under(View bar, long now) {
+            if (forceSamples > 0) {
+                forceSamples--;
+                sampledAt = now;
+                return Md3.under(bar) | 0xFF000000;
+            }
             if (now - sampledAt < LOOK_AGAIN) return ground;
             sampledAt = now;
             return Md3.under(bar) | 0xFF000000;

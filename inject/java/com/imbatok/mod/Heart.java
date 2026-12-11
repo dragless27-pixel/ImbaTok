@@ -20,6 +20,7 @@ public final class Heart {
     public static void setIconRes(com.bytedance.tux.icon.TuxIconView view,int resource) {
         if(view==null)return;
         view.setTag(0x54544C48,Boolean.TRUE);
+        if(applyCustomDoubleTap(view))return;
         view.setIconRes(resource);
         view.setTintColor(LikeColors.colour());
         tint(view);
@@ -77,6 +78,7 @@ public final class Heart {
     public static void shown(android.widget.ImageView heart){
         if(heart==null)return;
         try{
+            applyCustomDoubleTap(heart);
             Object previous=heart.getTag(FLOWN);
             if(previous instanceof Flight)((Flight)previous).dispose();
             Flight next=new Flight(heart);
@@ -212,28 +214,40 @@ public final class Heart {
     private static java.lang.reflect.Constructor<?> paintCtor;
     private static java.lang.reflect.Constructor<?> paintDefaultCtor;
 
-    private static boolean drawCustomLikeGlyph(android.graphics.Canvas canvas,int width,int height){
-        if(!railProbed){
-            railProbed=true;
-            try{
-                Class<?> rail=Class.forName("com.imbatok.mod.RailStyle");
-                Class<?> paintCls=Class.forName("android.graphics.Paint");
-                railLikeIcon=rail.getDeclaredMethod("likeIcon");
-                railLikeIcon.setAccessible(true);
-                railDrawLikeGlyph=rail.getDeclaredMethod("drawLikeGlyph",
-                        android.graphics.Canvas.class,String.class,float.class,float.class,
-                        float.class,boolean.class,int.class,paintCls);
-                railDrawLikeGlyph.setAccessible(true);
-                try{paintCtor=paintCls.getConstructor(int.class);}catch(Throwable ignored){}
-                if(paintCtor==null){try{paintDefaultCtor=paintCls.getConstructor();}catch(Throwable ignored){}}
-            }catch(Throwable ignored){}
-        }
-        if(railLikeIcon==null||railDrawLikeGlyph==null)return false;
+    private static void probeRail(){
+        if(railProbed)return;
+        railProbed=true;
+        try{
+            Class<?> rail=Class.forName("com.imbatok.mod.RailStyle");
+            Class<?> paintCls=Class.forName("android.graphics.Paint");
+            railLikeIcon=rail.getDeclaredMethod("likeIcon");
+            railLikeIcon.setAccessible(true);
+            railDrawLikeGlyph=rail.getDeclaredMethod("drawLikeGlyph",
+                    android.graphics.Canvas.class,String.class,float.class,float.class,
+                    float.class,boolean.class,int.class,paintCls);
+            railDrawLikeGlyph.setAccessible(true);
+            try{paintCtor=paintCls.getConstructor(int.class);}catch(Throwable ignored){}
+            if(paintCtor==null){try{paintDefaultCtor=paintCls.getConstructor();}catch(Throwable ignored){}}
+        }catch(Throwable ignored){}
+    }
+
+    private static String activeCustomLikeStyle(){
+        probeRail();
+        if(railLikeIcon==null||railDrawLikeGlyph==null)return null;
         try{
             Object styleObj=railLikeIcon.invoke(null);
-            if(!(styleObj instanceof String))return false;
+            if(!(styleObj instanceof String))return null;
             String likeStyle=(String)styleObj;
-            if("tiktok".equals(likeStyle))return false;
+            return "tiktok".equals(likeStyle)?null:likeStyle;
+        }catch(Throwable ignored){
+            return null;
+        }
+    }
+
+    private static boolean drawCustomLikeGlyph(android.graphics.Canvas canvas,int width,int height){
+        String likeStyle=activeCustomLikeStyle();
+        if(likeStyle==null)return false;
+        try{
             Object gp=paintCtor!=null?paintCtor.newInstance(1):paintDefaultCtor.newInstance();
             float r=Math.min(width,height)*0.42f;
             railDrawLikeGlyph.invoke(null,canvas,likeStyle,width/2f,height/2f,r,true,LikeColors.colour(),gp);
@@ -242,15 +256,60 @@ public final class Heart {
             return false;
         }
     }
+
+    private static final int CUSTOM_LIKE_TAG=0x54544C4A;
+    private static volatile boolean clearFilterProbed;
+    private static java.lang.reflect.Method clearFilterMethod;
+
+    private static void clearFilter(android.view.View view){
+        if(!clearFilterProbed){
+            clearFilterProbed=true;
+            try{clearFilterMethod=android.widget.ImageView.class.getMethod("clearColorFilter");}catch(Throwable ignored){}
+        }
+        if(clearFilterMethod!=null){
+            try{clearFilterMethod.invoke(view);}catch(Throwable ignored){}
+        }
+    }
+
+    private static boolean applyCustomDoubleTap(android.view.View view){
+        if(view==null||!(((Object)view) instanceof android.widget.ImageView))return false;
+        String style=activeCustomLikeStyle();
+        if(style==null){
+            if(view.getTag(CUSTOM_LIKE_TAG)!=null)view.setTag(CUSTOM_LIKE_TAG,null);
+            return false;
+        }
+        int colour=LikeColors.colour();
+        String key=style+"|"+colour;
+        if(!key.equals(view.getTag(CUSTOM_LIKE_TAG))){
+            int size=Math.max(192,Math.max(view.getWidth(),view.getHeight()));
+            android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(size,size,android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c=new android.graphics.Canvas(bmp);
+            if(drawCustomLikeGlyph(c,size,size)){
+                android.graphics.drawable.BitmapDrawable bd=new android.graphics.drawable.BitmapDrawable(view.getResources(),bmp);
+                ((android.widget.ImageView)((Object)view)).setImageDrawable(bd);
+                view.setTag(CUSTOM_LIKE_TAG,key);
+            }else{
+                return false;
+            }
+        }
+        clearFilter(view);
+        return true;
+    }
+
     public static void setTintColor(com.bytedance.tux.icon.TuxIconView view,int ignored) {
         if(view==null)return;
         view.setTag(0x54544C48,Boolean.TRUE);
+        if(view.getTag(CUSTOM_LIKE_TAG)!=null){
+            clearFilter(view);
+            return;
+        }
         view.setTintColor(LikeColors.colour());
         tint(view);
     }
     public static void setImageDrawable(android.widget.ImageView view,android.graphics.drawable.Drawable image) {
         if(view==null)return;
         view.setTag(0x54544C48,Boolean.TRUE);
+        if(applyCustomDoubleTap(view))return;
         view.setImageDrawable(image);
         tint(view);
     }

@@ -163,18 +163,21 @@ final class Design {
 
     static void page(Activity activity, View root, int colour) {
         colour=pageColour(activity);
+        Window w = activity.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(colour));
+            View decor = w.getDecorView();
+            if (decor != null) decor.setBackgroundColor(colour);
+        }
         // the Vice City theme: the mod's own pages wear the same sunset as TikTok's
         root.setBackground(frosted() ? GlassBackdrop.page(colour)
                 : ViceGradient.wanted(colour) ? new ViceGradient(root, colour, null) : new ColorDrawable(colour));
-        window(activity.getWindow(), colour);
+        window(w, colour);
         own(root);
     }
 
     static void window(Window window, int colour) {
         if (window == null) return;
-        window.setBackgroundDrawable(new ColorDrawable(colour));
-        View decor = window.getDecorView();
-        if (decor != null) decor.setBackgroundColor(colour);
         if (Build.VERSION.SDK_INT >= 31) {
             try {
                 window.setBackgroundBlurRadius(frosted() ? Math.round(style().windowBlur * window.getDecorView().getResources().getDisplayMetrics().density) : 0);
@@ -195,8 +198,11 @@ final class Design {
     static void dialog(Dialog dialog, int colour) {
         Window window = dialog.getWindow();
         if (window == null) return;
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        View decor = window.getDecorView();
+        if (decor != null) decor.setBackgroundColor(Color.TRANSPARENT);
         window(window, colour);
-        own(window.getDecorView());
+        own(decor);
         if (frosted()) window.setDimAmount(.24f);
     }
 

@@ -28,6 +28,9 @@ final class SheetDialog extends Dialog {
         closing = false;
         if (getWindow() == null) return;
         Design.dialog(this, Skin.remembered(owner).card);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        View decor = getWindow().getDecorView();
+        if (decor != null) decor.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         getWindow().setWindowAnimations(0);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         dim = getWindow().getAttributes().dimAmount;

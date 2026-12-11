@@ -108,6 +108,10 @@ public class SettingsActivity extends Activity {
     private int settingsGroup;
     /** The page open inside a shelf, or null for the shelf's own list of pages. */
     private String settingsPage;
+    private EditText searchInput;
+    private TextView searchGo;
+    private LinearLayout homeContentHost;
+    private LinearLayout searchResultsHost;
 
     /**
      * A page of a shelf: one subject, with a name and a line that says what is in it.
@@ -214,6 +218,24 @@ public class SettingsActivity extends Activity {
         scroll.setBackgroundColor(Color.TRANSPARENT);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
+        final float[] dragDownY = new float[]{-1f};
+        final int touchSlop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        scroll.setOnTouchListener((v, ev) -> {
+            if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                dragDownY[0] = ev.getY();
+            } else if (ev.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                if (dragDownY[0] >= 0f && Math.abs(ev.getY() - dragDownY[0]) > touchSlop
+                        && searchInput != null && searchInput.hasFocus()) {
+                    dragDownY[0] = -1f;
+                    searchInput.clearFocus();
+                    hideKeyboard();
+                }
+            } else if (ev.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                    || ev.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                dragDownY[0] = -1f;
+            }
+            return false;
+        });
 
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -654,6 +676,10 @@ public class SettingsActivity extends Activity {
         if (!keepPages) built = null;
         keepPages = false;
         renderDisclosureKey=null;
+        searchInput = null;
+        searchGo = null;
+        homeContentHost = null;
+        searchResultsHost = null;
         column.removeAllViews();
         topBar = null;
         column.addView(backArrow());
@@ -688,14 +714,28 @@ public class SettingsActivity extends Activity {
         if (open != null && open.note.length() > 0) { View lead = lead(open.note); lead.setTag(LEAD, Boolean.TRUE); column.addView(lead); }
         // a search builds every page as if to show it, reads them, and shows what it found instead
         final boolean searching = searchQuery.length() > 0;
-        if (settingsGroup == 0 && !searching) {
-            column.addView(groupNavigation());
-            column.addView(wrap(actionRow("info",Local.of("Обучение"),null,() -> Tutorial.show(this))));
-            column.addView(versions());
+        if (settingsGroup == 0) {
+            homeContentHost = new LinearLayout(this);
+            homeContentHost.setOrientation(LinearLayout.VERTICAL);
+            homeContentHost.addView(groupNavigation());
+            homeContentHost.addView(wrap(actionRow("info",Local.of("Обучение"),null,() -> Tutorial.show(this))));
+            homeContentHost.addView(versions());
+            column.addView(homeContentHost);
+
+            searchResultsHost = new LinearLayout(this);
+            searchResultsHost.setOrientation(LinearLayout.VERTICAL);
+            searchResultsHost.setVisibility(View.GONE);
+            column.addView(searchResultsHost);
+
             showRestartBar();
-            restoreScroll(0);
-            // the pages are built while this one is looked at, so the first one opened comes at once
-            if (built == null) android.os.Looper.myQueue().addIdleHandler(() -> { prebuild(); return false; });
+            if (searching) {
+                refreshSearchResults();
+                restoreScroll(previousScroll);
+            } else {
+                restoreScroll(0);
+                // the pages are built while this one is looked at, so the first one opened comes at once
+                if (built == null) android.os.Looper.myQueue().addIdleHandler(() -> { prebuild(); return false; });
+            }
             return;
         }
 
@@ -4868,8 +4908,10 @@ public class SettingsActivity extends Activity {
         row.addView(glass, glassSize);
 
         final EditText input = new EditText(this);
+        searchInput = input;
         input.setSingleLine(true);
         input.setText(searchQuery);
+        input.setSelection(searchQuery.length());
         input.setSelectAllOnFocus(false);
         input.setHint(Text.SEARCH_HINT);
         input.setHintTextColor(skin.muted());
@@ -4888,13 +4930,14 @@ public class SettingsActivity extends Activity {
                 if (q.equals(searchQuery)) return;
                 pendingLive[0] = () -> {
                     searchQuery = q;
-                    rebuild();
+                    refreshSearchResults();
                 };
-                input.postDelayed(pendingLive[0], 180L);
+                input.postDelayed(pendingLive[0], 140L);
             }
         });
         input.setOnEditorActionListener((view, action, event) -> {
             if (action == EditorInfo.IME_ACTION_SEARCH) {
+                hideKeyboard();
                 runSearch(input.getText().toString());
                 return true;
             }
@@ -4903,6 +4946,7 @@ public class SettingsActivity extends Activity {
         row.addView(input, grow());
 
         TextView go = label(searchQuery.length() == 0 ? Text.SEARCH : Text.SEARCH_CLEAR);
+        searchGo = go;
         go.setTextColor(accentInk());
         go.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         if (!Design.frosted()) M3Type.line(go, 14, 0.1f);
@@ -4911,8 +4955,14 @@ public class SettingsActivity extends Activity {
         go.setBackground(Expressive.tile(this, accentTonal(), (Accent.colour() & 0xFFFFFF) | 0x33000000,
                 dp(20), dp(20), dp(Design.frosted() ? 10 : 8)));
         go.setOnClickListener(v -> {
-            if (searchQuery.length() > 0) runSearch("");
-            else runSearch(input.getText().toString());
+            hideKeyboard();
+            if (searchQuery.length() > 0) {
+                searchQuery = "";
+                input.setText("");
+                refreshSearchResults();
+            } else {
+                runSearch(input.getText().toString());
+            }
         });
         row.addView(go, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
@@ -4924,7 +4974,51 @@ public class SettingsActivity extends Activity {
 
     private void runSearch(String words) {
         searchQuery = words == null ? "" : words.trim().toLowerCase(Locale.ROOT);
-        rebuild();
+        if (searchResultsHost != null && searchResultsHost.getParent() == column && settingsGroup == 0) {
+            refreshSearchResults();
+        } else {
+            rebuild();
+        }
+    }
+
+    private void refreshSearchResults() {
+        if (searchGo != null) {
+            searchGo.setText(searchQuery.length() == 0 ? Text.SEARCH : Text.SEARCH_CLEAR);
+        }
+        if (searchResultsHost == null || searchResultsHost.getParent() != column) {
+            rebuild();
+            return;
+        }
+        boolean searching = searchQuery.length() > 0;
+        if (homeContentHost != null) {
+            homeContentHost.setVisibility(searching ? View.GONE : View.VISIBLE);
+        }
+        if (!searching) {
+            searchResultsHost.removeAllViews();
+            searchResultsHost.setVisibility(View.GONE);
+            return;
+        }
+        if (built == null) prebuild();
+        java.util.List<Found> index = harvestBuilt();
+        searchResultsHost.removeAllViews();
+        searchResultsHost.setVisibility(View.VISIBLE);
+        searchResultsInto(searchResultsHost, index);
+    }
+
+    private java.util.List<Found> harvestBuilt() {
+        java.util.List<Found> out = new java.util.ArrayList<>();
+        if (built == null) return out;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        String section = null;
+        for (View item : built) {
+            if (item instanceof TextView && sectionTargets.containsValue(item)) {
+                section = String.valueOf(((TextView) item).getText());
+                continue;
+            }
+            if (section == null || (Version.LITE && !inLite(section))) continue;
+            collect(item, section, out, seen);
+        }
+        return out;
     }
 
 
@@ -5048,7 +5142,11 @@ public class SettingsActivity extends Activity {
     }
 
     private void searchResults(java.util.List<Found> index) {
-        column.addView(section(Text.SEARCH_RESULTS));
+        searchResultsInto(column, index);
+    }
+
+    private void searchResultsInto(LinearLayout target, java.util.List<Found> index) {
+        target.addView(section(Text.SEARCH_RESULTS));
         LinearLayout results = card();
         int found = 0;
         // whole pages first, by their names and what they are for
@@ -5057,6 +5155,7 @@ public class SettingsActivity extends Activity {
             if (!matches(shelf.title + " " + shelf.note)) continue;
             final Shelf to = shelf;
             results.addView(actionRow(shelf.icon, shelf.title, groupName(shelf.group), () -> {
+                hideKeyboard();
                 searchQuery = "";
                 settingsGroup = to.group;
                 settingsPage = to.id;
@@ -5092,11 +5191,12 @@ public class SettingsActivity extends Activity {
             found += searchHit(results, Text.FONT, Text.SEARCH_FONT, () -> { fontOpen = true; });
         }
         if (found == 0) results.addView(caption(Text.SEARCH_NONE));
-        column.addView(wrap(results));
+        target.addView(wrap(results));
     }
 
     /** Opens the page a found row is on and brings the row into view. */
     private void openFound(Found one) {
+        hideKeyboard();
         searchQuery = "";
         settingsGroup = groupOf(one.section);
         Shelf to = shelfOfSection(one.section);
@@ -5136,6 +5236,7 @@ public class SettingsActivity extends Activity {
         if (!matchesSearch(title + " " + words)) return 0;
         if (into.getChildCount() > 0) into.addView(line());
         into.addView(actionRow("search", title, currentValue(title), () -> {
+            hideKeyboard();
             open.run();
             searchQuery = "";
             settingsGroup = groupOf(title);
@@ -5443,7 +5544,16 @@ public class SettingsActivity extends Activity {
     private void goBack() {
         if(navigating)return;
         if (settingsGroup == STATS_PAGE) { finish(); return; }
-        if (searchQuery.length() > 0) { searchQuery = ""; rebuild(); }
+        if (searchQuery.length() > 0) {
+            hideKeyboard();
+            searchQuery = "";
+            if (searchInput != null && searchResultsHost != null && searchResultsHost.getParent() == column) {
+                searchInput.setText("");
+                refreshSearchResults();
+            } else {
+                rebuild();
+            }
+        }
         else if (settingsPage != null && shelvesOf(settingsGroup).size() > 1) {
             navigating=true;Motion.navigate(column,-1f,()->{settingsPage=null;navigate();navigating=false;});
         }

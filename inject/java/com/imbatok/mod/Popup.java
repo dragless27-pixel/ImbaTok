@@ -458,6 +458,7 @@ public final class Popup {
             background.setColor(skin.card);
             background.setCornerRadius(Math.max(skin.radius, dp(context, 28)));
             card.setBackground(background);
+            card.setClipToOutline(true);
 
             TextView head = new TextView(context);
             head.setText(title);
@@ -578,6 +579,7 @@ public final class Popup {
             background.setColor(skin.card);
             background.setCornerRadius(Math.max(skin.radius, dp(context, m3() ? 28 : 16)));
             card.setBackground(background);
+            card.setClipToOutline(true);
 
             TextView head = new TextView(context);
             head.setText(Text.PROVE);
@@ -818,6 +820,7 @@ public final class Popup {
             background.setColor(skin.card);
             background.setCornerRadius(Math.max(skin.radius, dp(context, 28)));
             card.setBackground(background);
+            card.setClipToOutline(true);
 
             if (title != null && title.length() > 0) {
                 TextView head = new TextView(context);
@@ -966,6 +969,7 @@ public final class Popup {
         background.setColor(skin.card);
         background.setCornerRadius(Math.max(skin.radius, dp(context, 28)));
         card.setBackground(background);
+        card.setClipToOutline(true);
 
         if (title != null && title.length() > 0) {
             TextView head = new TextView(context);

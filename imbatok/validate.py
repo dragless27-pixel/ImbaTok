@@ -68,17 +68,18 @@ def _scan_arsc(arsc_bytes: bytes, apk_names: Set[str]) -> Tuple[Set[int], Dict[i
             if pkg_name:
                 seen_names.add(pkg_name)
 
-            # Deep-check custom ImbaTok packages (0x30..0x3F) added by the mod
-            if 0x30 <= pkg_id <= 0x3F:
+            # Deep-check custom ImbaTok packages (0x30..0x3F) AND validate 0x7F entries
+            if (0x30 <= pkg_id <= 0x3F) or pkg_id == 0x7F:
                 type_strings_off, _last_pub_type, key_strings_off, _last_pub_key = (
                     struct.unpack_from("<4I", arsc_bytes, pos + 268)
                 )
-                key_pool_count = struct.unpack_from("<I", arsc_bytes, pos + key_strings_off + 8)[0]
-                key_pool = _read_pool_strings(arsc_bytes, pos + key_strings_off)
-                if len(set(key_pool)) != len(key_pool):
-                    raise RuntimeError(
-                        "duplicate resource key names in package 0x%02X (%s)" % (pkg_id, pkg_name)
-                    )
+                key_pool_count = struct.unpack_from("<I", arsc_bytes, pos + key_strings_off + 8)[0] if key_strings_off else 0
+                if 0x30 <= pkg_id <= 0x3F:
+                    key_pool = _read_pool_strings(arsc_bytes, pos + key_strings_off)
+                    if len(set(key_pool)) != len(key_pool):
+                        raise RuntimeError(
+                            "duplicate resource key names in package 0x%02X (%s)" % (pkg_id, pkg_name)
+                        )
 
                 p_end = min(limit, pos + csize)
                 sub = pos + chdr
@@ -89,32 +90,58 @@ def _scan_arsc(arsc_bytes: bytes, apk_names: Set[str]) -> Tuple[Set[int], Dict[i
                         break
                     if st == RES_TABLE_TYPE:
                         type_id = arsc_bytes[sub + 8]
+                        tflags = arsc_bytes[sub + 9]
                         entry_count, entries_start = struct.unpack_from("<II", arsc_bytes, sub + 12)
-                        offsets = struct.unpack_from("<%dI" % entry_count, arsc_bytes, sub + shdr)
-                        for idx, off in enumerate(offsets):
-                            if off == 0xFFFFFFFF:
-                                continue
+                        if tflags & 0x01:  # FLAG_SPARSE
+                            idx_off_pairs = [
+                                (idx, off * 4)
+                                for idx, off in (
+                                    struct.unpack_from("<HH", arsc_bytes, sub + shdr + i * 4)
+                                    for i in range(entry_count)
+                                )
+                            ]
+                        elif tflags & 0x02:  # FLAG_OFFSET16
+                            raw16 = struct.unpack_from("<%dH" % entry_count, arsc_bytes, sub + shdr)
+                            idx_off_pairs = [
+                                (idx, off * 4) for idx, off in enumerate(raw16) if off != 0xFFFF
+                            ]
+                        else:
+                            raw32 = struct.unpack_from("<%dI" % entry_count, arsc_bytes, sub + shdr)
+                            idx_off_pairs = [
+                                (idx, off) for idx, off in enumerate(raw32) if off != 0xFFFFFFFF
+                            ]
+
+                        for idx, off in idx_off_pairs:
                             e_at = sub + entries_start + off
-                            esize, eflags, ekey = struct.unpack_from("<HHI", arsc_bytes, e_at)
-                            if ekey >= key_pool_count:
+                            size_or_key, eflags = struct.unpack_from("<HH", arsc_bytes, e_at)
+                            if eflags & 0x0008:  # ENTRY_FLAG_COMPACT
+                                ekey = size_or_key
+                                vtype = eflags >> 8
+                                vdata = struct.unpack_from("<I", arsc_bytes, e_at + 4)[0]
+                            else:
+                                ekey = struct.unpack_from("<I", arsc_bytes, e_at + 4)[0]
+                                if not (eflags & 0x0001):
+                                    _vsize, _res0, vtype, vdata = struct.unpack_from(
+                                        "<HBBI", arsc_bytes, e_at + size_or_key
+                                    )
+                                else:
+                                    vtype, vdata = 0, 0
+                            if key_pool_count and ekey >= key_pool_count:
                                 raise RuntimeError(
                                     "package 0x%02X entry %d has invalid key index %d"
                                     % (pkg_id, idx, ekey)
                                 )
                             rid = (pkg_id << 24) | (type_id << 16) | idx
                             pkg_entry_ids.add(rid)
-                            if not (eflags & 0x0001):
-                                _vsize, _res0, vtype, vdata = struct.unpack_from(
-                                    "<HBBI", arsc_bytes, e_at + esize
-                                )
-                                if vtype == TYPE_STRING:
-                                    if vdata >= global_count:
-                                        raise RuntimeError(
-                                            "resource 0x%08X string index %d out of range"
-                                            % (rid, vdata)
-                                        )
-                                    target_path = arsc.strings.get(vdata)
-                                    if target_path and target_path.startswith("res/") and target_path not in apk_names:
+                            if vtype == TYPE_STRING:
+                                if vdata >= global_count:
+                                    raise RuntimeError(
+                                        "resource 0x%08X string index %d out of range"
+                                        % (rid, vdata)
+                                    )
+                                target_path = arsc.strings.get(vdata)
+                                if target_path and target_path.startswith("res/") and target_path not in apk_names:
+                                    if pkg_id != 0x7F or "/ic_imbatok_" in target_path:
                                         raise RuntimeError(
                                             "resource 0x%08X points to missing APK file %s"
                                             % (rid, target_path)
