@@ -69,27 +69,31 @@ final class ViewEditorSheet {
 
     void refresh() {
         card.removeAllViews();
+        View v = overlay.selected();
+        if (overlay.mode == ViewEditor.USE || (v == null && ViewEditor.collapsed)) {
+            card.setVisibility(View.GONE);
+            ViewEditor.tagEditor(card);
+            return;
+        }
+        card.setVisibility(View.VISIBLE);
         card.addView(buildHeader());
-        if (!ViewEditor.collapsed) {
-            View v = overlay.selected();
-            if (v == null) {
-                card.addView(buildEmptyPrompt());
-            } else {
-                card.addView(buildTabStrip());
-                ScrollView scroller = new ScrollView(activity) {
-                    @Override protected void onMeasure(int ws, int hs) {
-                        int cap = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.40f);
-                        super.onMeasure(ws, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
-                    }
-                };
-                scroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
-                LinearLayout content = new LinearLayout(activity);
-                content.setOrientation(LinearLayout.VERTICAL);
-                content.setPadding(0, dp(4), 0, dp(4));
-                populateTab(content, v);
-                scroller.addView(content);
-                card.addView(scroller);
-            }
+        if (!ViewEditor.collapsed && v != null) {
+            card.addView(buildTabStrip());
+            ScrollView scroller = new ScrollView(activity) {
+                @Override protected void onMeasure(int ws, int hs) {
+                    int cap = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.36f);
+                    super.onMeasure(ws, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+                }
+            };
+            scroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            LinearLayout content = new LinearLayout(activity);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(0, dp(4), 0, dp(4));
+            populateTab(content, v);
+            scroller.addView(content);
+            card.addView(scroller);
+        } else if (!ViewEditor.collapsed) {
+            card.addView(buildEmptyPrompt());
         }
         ViewEditor.tagEditor(card);
     }
@@ -136,6 +140,15 @@ final class ViewEditorSheet {
         }
         row.addView(chipBtn(ViewEditor.collapsed ? "▲" : "▼", false, () -> {
             ViewEditor.collapsed = !ViewEditor.collapsed;
+            refresh();
+        }));
+        row.addView(chipBtn(Local.of("Сохранить"), true, () -> {
+            ViewEditor.save();
+            Toast.makeText(activity, Local.of("Сохранено"), Toast.LENGTH_SHORT).show();
+            overlay.finish();
+        }));
+        row.addView(chipBtn("✕", false, () -> {
+            ViewEditor.collapsed = true;
             refresh();
         }));
         return row;

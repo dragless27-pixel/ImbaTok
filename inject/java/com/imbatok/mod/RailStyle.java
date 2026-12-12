@@ -246,6 +246,7 @@ public final class RailStyle {
     private static final int BOUNCE_TAG = 0x4D617274;
     private static final int PREV_LIKED_TAG = 0x4D617275;
     private static final int DEFER_TAG = 0x4D617276;
+    private static final int LIKE_WATCH_TAG = 0x4D617277;
     private static final int[] WIN_LOC = new int[2];
     private static final java.util.WeakHashMap<Class<?>, java.lang.reflect.Method> LOTTIE_PROGRESS =
             new java.util.WeakHashMap<Class<?>, java.lang.reflect.Method>();
@@ -508,6 +509,18 @@ public final class RailStyle {
         } else {
             icon.setForeground(new CustomLikeDrawable(style, liked, activeColor, inactiveColor, icon));
         }
+        if (!Boolean.TRUE.equals(icon.getTag(LIKE_WATCH_TAG))) {
+            icon.setTag(LIKE_WATCH_TAG, Boolean.TRUE);
+            final WeakReference<View> slotRef = new WeakReference<>(slot);
+            final WeakReference<ImageView> iconRef = new WeakReference<>(icon);
+            icon.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                View s = slotRef.get();
+                ImageView iv = iconRef.get();
+                if (s != null && iv != null && iv.isAttachedToWindow()) {
+                    iv.post(() -> tick(s, 0));
+                }
+            });
+        }
     }
 
     private static boolean detectLiked(View slot, ImageView icon, Drawable shown) {
@@ -683,6 +696,11 @@ public final class RailStyle {
             Rect b = getBounds();
             if (b.isEmpty()) return;
             ImageView v = host.get();
+            if (v != null && !"tiktok".equals(likeIcon())) {
+                v.setImageAlpha(0);
+                Drawable orig = v.getDrawable();
+                if (orig != null && orig.getAlpha() != 0) orig.setAlpha(0);
+            }
             int pL = v == null ? 0 : v.getPaddingLeft();
             int pT = v == null ? 0 : v.getPaddingTop();
             int pR = v == null ? 0 : v.getPaddingRight();

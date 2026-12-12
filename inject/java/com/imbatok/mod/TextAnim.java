@@ -13,7 +13,7 @@ import com.imbatok.mod.textanim.Main;
  *
  * Fields are picked up when the focus comes to them, never by walking the screen.
  */
-final class TextAnim {
+public final class TextAnim {
 
     private TextAnim() {}
 
@@ -56,6 +56,22 @@ final class TextAnim {
         if (main == null) return;
         // the same instance throughout: the focus watchers already on screens belong to it
         try { if (on) main.onStart(); else main.onStop(); } catch (Throwable ignored) {}
+    }
+
+    public static int pageColor(android.content.Context c) {
+        return Design.pageColour(c);
+    }
+
+    public static int cardColor(android.content.Context c) {
+        return Design.cardColour(c);
+    }
+
+    public static int textColor(android.content.Context c) {
+        return Skin.forSettings(c).text;
+    }
+
+    public static int accentColor() {
+        return Accent.colour();
     }
 
     static boolean openSettings(Activity activity) {

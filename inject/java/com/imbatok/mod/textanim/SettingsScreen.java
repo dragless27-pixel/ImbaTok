@@ -71,14 +71,14 @@ public final class SettingsScreen {
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    static final int BACKGROUND = 0xFF121116;
-    static final int CARD = 0xFF1C1B21;
-    static final int PILL = 0xFF2A2931;
-    static final int TEXT = 0xFFFFFFFF;
-    static final int MUTED = 0xFF9B9AA1;
-    static final int TRACK_OFF = 0xFF4A494F;
-    static final int STROKE = 0x1AFFFFFF;
-    static final int DIVIDER = 0x12FFFFFF;
+    int BACKGROUND = 0xFF121116;
+    int CARD = 0xFF1C1B21;
+    int PILL = 0xFF2A2931;
+    int TEXT = 0xFFFFFFFF;
+    int MUTED = 0xFF9B9AA1;
+    int TRACK_OFF = 0xFF4A494F;
+    int STROKE = 0x1AFFFFFF;
+    int DIVIDER = 0x12FFFFFF;
     static final int DANGER = 0xFFFF6B6B;
     static final int DEFAULT_ACCENT = 0xFFB9A8FF;
     static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -173,8 +173,22 @@ public final class SettingsScreen {
     }
 
     public void show() {
-        int accentColor = main.ttcuz().accent();
-        accent = accentColor != 0 ? accentColor : DEFAULT_ACCENT;
+        try {
+            BACKGROUND = com.imbatok.mod.TextAnim.pageColor(host);
+            CARD = com.imbatok.mod.TextAnim.cardColor(host);
+            TEXT = com.imbatok.mod.TextAnim.textColor(host);
+            int studioAccent = com.imbatok.mod.TextAnim.accentColor();
+            boolean dark = luminance(BACKGROUND) < 0.56f;
+            PILL = dark ? blendColors(CARD, TEXT, 0.10f) : blendColors(CARD, TEXT, 0.08f);
+            MUTED = (TEXT & 0x00FFFFFF) | 0x99000000;
+            TRACK_OFF = blendColors(CARD, TEXT, dark ? 0.24f : 0.20f);
+            STROKE = dark ? 0x22FFFFFF : 0x18000000;
+            DIVIDER = dark ? 0x16FFFFFF : 0x12000000;
+            accent = studioAccent != 0 ? studioAccent : DEFAULT_ACCENT;
+        } catch (Throwable ignored) {
+            int accentColor = main.ttcuz().accent();
+            accent = accentColor != 0 ? accentColor : DEFAULT_ACCENT;
+        }
         Strings.setMode(prefs().getInt("lang", 0));
 
         root = new FrameLayout(host);
@@ -795,7 +809,7 @@ public final class SettingsScreen {
         list.addView(actionButton("Вставить настройки", false), params(MATCH, WRAP, 0, 10, 0, 0));
         list.addView(resetButton(), params(MATCH, WRAP, 0, 10, 0, 0));
 
-        TextView footer = text("Text Animation · @mihailkotovski & @mishabotov", 11, MUTED);
+        TextView footer = text("ImbaTok Text Animation", 11, MUTED);
         footer.setGravity(Gravity.CENTER);
         footer.setAlpha(0.7f);
         list.addView(footer, params(MATCH, WRAP, 0, 14, 0, 0));
@@ -1710,6 +1724,18 @@ public final class SettingsScreen {
     int onAccent() {
         double luma = (0.299 * Color.red(accent) + 0.587 * Color.green(accent) + 0.114 * Color.blue(accent)) / 255.0;
         return luma > 0.6 ? 0xFF1B1A1F : 0xFFFFFFFF;
+    }
+
+    private static float luminance(int c) {
+        return (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f;
+    }
+
+    private static int blendColors(int a, int b, float ratio) {
+        float inv = 1f - ratio;
+        int r = Math.round(Color.red(a) * inv + Color.red(b) * ratio);
+        int g = Math.round(Color.green(a) * inv + Color.green(b) * ratio);
+        int bl = Math.round(Color.blue(a) * inv + Color.blue(b) * ratio);
+        return Color.argb(255, r, g, bl);
     }
 
     GradientDrawable pill(int fill, int strokeColor, float radiusDp) {

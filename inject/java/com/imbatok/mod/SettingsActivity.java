@@ -84,7 +84,7 @@ public class SettingsActivity extends Activity {
     private int topInsetPx = 0;
     private int bottomInsetPx = 0;
     private boolean restartBannerHidden = false;
-    private Runnable onColorWheelLive;
+    private final boolean[] designOpen = {true, false, false, false, false, false, false};
 
     // =========================================================================
     //  External Contracts
@@ -718,472 +718,532 @@ public class SettingsActivity extends Activity {
     private void buildDesignTab() {
         int a = accent();
 
-        // 1. UI Architecture Style (Expressive / Material You / Liquid Glass / Acrylic + Custom)
-        column.addView(sectionHeader(Local.of("Стиль интерфейса")));
-        HorizontalScrollView styleScroll = new HorizontalScrollView(this);
-        styleScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout styleRow = new LinearLayout(this);
-        styleRow.setOrientation(LinearLayout.HORIZONTAL);
-        styleRow.setPadding(dp(16), dp(4), dp(16), dp(10));
+        // Section 0: UI Architecture Style + Liquid Glass Optics (expanded by default)
+        column.addView(accordionHeader(0, "palette_circle", Local.of("Стиль и Жидкое стекло"),
+                Design.name() + Local.of(" • Размытие, преломление, блики")));
+        if (designOpen[0]) {
+            HorizontalScrollView styleScroll = new HorizontalScrollView(this);
+            styleScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout styleRow = new LinearLayout(this);
+            styleRow.setOrientation(LinearLayout.HORIZONTAL);
+            styleRow.setPadding(dp(16), dp(4), dp(16), dp(10));
 
-        List<UiStyle> styles = new ArrayList<>();
-        styles.add(UiStyle.EXPRESSIVE);
-        styles.add(UiStyle.MATERIAL_YOU);
-        styles.add(UiStyle.LIQUID);
-        styles.add(UiStyle.ACRYLIC);
-        styles.addAll(UiStyle.installed(this));
+            List<UiStyle> styles = new ArrayList<>();
+            styles.add(UiStyle.EXPRESSIVE);
+            styles.add(UiStyle.MATERIAL_YOU);
+            styles.add(UiStyle.LIQUID);
+            styles.add(UiStyle.ACRYLIC);
+            styles.addAll(UiStyle.installed(this));
 
-        String currentKey = Design.key();
-        for (int i = 0; i < styles.size(); i++) {
-            final UiStyle st = styles.get(i);
-            boolean sel = st.key.equals(currentKey);
-            View card = StudioComponents.stylePreviewCard(this, skin, st, sel, a,
-                    () -> applyDesignStyle(st.key),
-                    UiStyle.custom(st.key) ? () -> askRemoveStyle(st) : null);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lp.leftMargin = dp(10);
-            styleRow.addView(card, lp);
+            String currentKey = Design.key();
+            for (int i = 0; i < styles.size(); i++) {
+                final UiStyle st = styles.get(i);
+                boolean sel = st.key.equals(currentKey);
+                View card = StudioComponents.stylePreviewCard(this, skin, st, sel, a,
+                        () -> applyDesignStyle(st.key),
+                        UiStyle.custom(st.key) ? () -> askRemoveStyle(st) : null);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) lp.leftMargin = dp(10);
+                styleRow.addView(card, lp);
+            }
+            styleScroll.addView(styleRow);
+            column.addView(styleScroll);
+
+            LinearLayout styleActions = cardContainer(false);
+            styleActions.addView(actionRow("download_done", Local.of("Установить пакет стиля .imbastyle"),
+                    Local.of("Загрузить пакет оформления из файла"), this::pickStyleFile));
+            styleActions.addView(divider());
+            styleActions.addView(actionRow("backup", Local.of("Сохранить текущий стиль"),
+                    Local.of("Экспортировать настройки оптики и радиусов"), this::exportStyleFile));
+            column.addView(wrapCard(styleActions));
+
+            LinearLayout glassBox = cardContainer(false);
+            final StudioComponents.GlassOpticsPreviewCard preview = new StudioComponents.GlassOpticsPreviewCard(this, a);
+            LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(96));
+            pLp.setMargins(dp(12), dp(12), dp(12), dp(8));
+            glassBox.addView(preview, pLp);
+
+            glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
+                    Local.of("Размытие фона"), Math.round(Design.glassBlur() * 100f), 20, 260, "%",
+                    v -> {
+                        Design.setGlassFloat(this, Design.KEY_GLASS_BLUR, v / 100f);
+                        preview.invalidate();
+                    }));
+            glassBox.addView(divider());
+            glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
+                    Local.of("Сила преломления (линза)"), Math.round(Design.glassRefraction() * 100f), 0, 220, "%",
+                    v -> {
+                        Design.setGlassFloat(this, Design.KEY_GLASS_REFRACT, v / 100f);
+                        preview.invalidate();
+                    }));
+            glassBox.addView(divider());
+            glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
+                    Local.of("Хроматическая дисперсия"), Math.round(Design.glassDispersion() * 1000f), 0, 280, "‰",
+                    v -> {
+                        Design.setGlassFloat(this, Design.KEY_GLASS_DISPERSION, v / 1000f);
+                        preview.invalidate();
+                    }));
+            glassBox.addView(divider());
+            glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
+                    Local.of("Тонировка стекла"), Math.round(Design.glassTint() * 100f), 2, 75, "%",
+                    v -> {
+                        Design.setGlassFloat(this, Design.KEY_GLASS_TINT, v / 100f);
+                        preview.invalidate();
+                    }));
+            glassBox.addView(divider());
+            glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
+                    Local.of("Зеркальный блик"), Math.round(Design.glassSpecular() * 100f), 0, 200, "%",
+                    v -> {
+                        Design.setGlassFloat(this, Design.KEY_GLASS_SPECULAR, v / 100f);
+                        preview.invalidate();
+                    }));
+            glassBox.addView(divider());
+            glassBox.addView(toggleRow("auto_awesome", Local.of("Свечение при касании"),
+                    Local.of("Интерактивный световой отклик на палец"), Design.glassTouchGlow(),
+                    on -> {
+                        Design.setGlassTouchGlow(this, on);
+                        preview.invalidate();
+                    }));
+            glassBox.addView(divider());
+            glassBox.addView(actionRow("restart", Local.of("Сбросить оптику стекла"), null, () -> {
+                Design.resetGlassTuning(this);
+                rebuild();
+            }));
+            column.addView(wrapCard(glassBox));
         }
-        styleScroll.addView(styleRow);
-        column.addView(styleScroll);
 
-        LinearLayout styleActions = cardContainer(false);
-        styleActions.addView(actionRow("download_done", Local.of("Установить пакет стиля .imbastyle"),
-                Local.of("Загрузить пакет оформления из файла"), this::pickStyleFile));
-        styleActions.addView(divider());
-        styleActions.addView(actionRow("backup", Local.of("Сохранить текущий стиль"),
-                Local.of("Экспортировать настройки оптики и радиусов"), this::exportStyleFile));
-        column.addView(wrapCard(styleActions));
+        // Section 1: Colors & Themes (ColorWheelPicker + Material Seeds + 9 Presets)
+        column.addView(accordionHeader(1, "contrast", Local.of("Цвета и Тема"),
+                Local.of("Цветовой круг, палитра Material You, пресеты и роли")));
+        if (designOpen[1]) {
+            LinearLayout themeMain = cardContainer(false);
+            themeMain.addView(toggleRow("contrast", Local.of("Перекраска TikTok"),
+                    Local.of("Глубокое применение палитры ко всем экранам"), Themes.isEnabled(),
+                    on -> { Themes.setEnabled(on); markRestartNeeded(); dressWindow(); }));
+            themeMain.addView(divider());
+            themeMain.addView(toggleRow("auto_awesome", Local.of("Динамический Material You"),
+                    Local.of("Цвета из обоев устройства или выбранного зерна"), Themes.isMaterial(),
+                    on -> { Themes.setMaterial(on); Accent.setMaterial(on); markRestartNeeded(); }));
+            themeMain.addView(divider());
+            themeMain.addView(toggleRow("brightness", Local.of("Глубокий AMOLED чёрный"),
+                    Local.of("Абсолютно чёрный фон в тёмной теме"), Themes.amoledChosen(),
+                    on -> { Themes.setAmoled(on); markRestartNeeded(); }));
+            themeMain.addView(divider());
+            themeMain.addView(StudioComponents.expressiveSlider(this, skin, a,
+                    Local.of("Насыщенность темы"), Themes.strength(), 0, 100, "%",
+                    v -> { Themes.setStrength(v); Themes.repaintVisible(); }));
+            column.addView(wrapCard(themeMain));
 
-        // 2. Liquid Glass Optics Tuner (live preview + 6 real-time controls)
-        column.addView(sectionHeader(Local.of("Оптика Жидкого Стекла")));
-        LinearLayout glassBox = cardContainer(false);
-        final StudioComponents.GlassOpticsPreviewCard preview = new StudioComponents.GlassOpticsPreviewCard(this, a);
-        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(96));
-        pLp.setMargins(dp(12), dp(12), dp(12), dp(8));
-        glassBox.addView(preview, pLp);
+            LinearLayout circleCard = cardContainer(false);
+            HorizontalScrollView seedScroll = new HorizontalScrollView(this);
+            seedScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout seedRow = new LinearLayout(this);
+            seedRow.setOrientation(LinearLayout.HORIZONTAL);
+            seedRow.setPadding(dp(14), dp(12), dp(14), dp(12));
 
-        glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
-                Local.of("Размытие фона"), Math.round(Design.glassBlur() * 100f), 20, 260, "%",
-                v -> {
-                    Design.setGlassFloat(this, Design.KEY_GLASS_BLUR, v / 100f);
-                    preview.invalidate();
-                }));
-        glassBox.addView(divider());
-        glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
-                Local.of("Сила преломления (линза)"), Math.round(Design.glassRefraction() * 100f), 0, 220, "%",
-                v -> {
-                    Design.setGlassFloat(this, Design.KEY_GLASS_REFRACT, v / 100f);
-                    preview.invalidate();
-                }));
-        glassBox.addView(divider());
-        glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
-                Local.of("Хроматическая дисперсия"), Math.round(Design.glassDispersion() * 1000f), 0, 280, "‰",
-                v -> {
-                    Design.setGlassFloat(this, Design.KEY_GLASS_DISPERSION, v / 1000f);
-                    preview.invalidate();
-                }));
-        glassBox.addView(divider());
-        glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
-                Local.of("Тонировка стекла"), Math.round(Design.glassTint() * 100f), 2, 75, "%",
-                v -> {
-                    Design.setGlassFloat(this, Design.KEY_GLASS_TINT, v / 100f);
-                    preview.invalidate();
-                }));
-        glassBox.addView(divider());
-        glassBox.addView(StudioComponents.expressiveSlider(this, skin, a,
-                Local.of("Зеркальный блик"), Math.round(Design.glassSpecular() * 100f), 0, 200, "%",
-                v -> {
-                    Design.setGlassFloat(this, Design.KEY_GLASS_SPECULAR, v / 100f);
-                    preview.invalidate();
-                }));
-        glassBox.addView(divider());
-        glassBox.addView(toggleRow("auto_awesome", Local.of("Свечение при касании"),
-                Local.of("Интерактивный световой отклик на палец"), Design.glassTouchGlow(),
-                on -> {
-                    Design.setGlassTouchGlow(this, on);
-                    preview.invalidate();
-                }));
-        glassBox.addView(divider());
-        glassBox.addView(actionRow("restart", Local.of("Сбросить оптику стекла"), null, () -> {
-            Design.resetGlassTuning(this);
-            rebuild();
-        }));
-        column.addView(wrapCard(glassBox));
+            final int customCol = Accent.custom();
+            final StudioComponents.SwatchCircle wheelBtn = new StudioComponents.SwatchCircle(
+                    this, customCol != 0 ? customCol : 0x00000000, customCol != 0);
+            wheelBtn.setCustomWheelMode(true);
+            wheelBtn.setOnClickListener(v -> ColorWheelPicker.show(
+                    this, skin, Local.of("Свой цвет акцента"), accent(), false, picked -> {
+                        Accent.setMaterial(false);
+                        Themes.setMaterial(false);
+                        Accent.setCustom(picked);
+                        AppearanceColors.set(AppearanceColors.ACCENT, picked);
+                        markRestartNeeded();
+                        rebuild();
+                    }));
+            LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+            wLp.rightMargin = dp(8);
+            seedRow.addView(wheelBtn, wLp);
 
-        // 3. Visual Theme & Color Wheel Section (Zero hex text on tiles!)
-        column.addView(sectionHeader(Local.of("Цвета и Тема")));
-        LinearLayout themeMain = cardContainer(false);
-        themeMain.addView(toggleRow("contrast", Local.of("Перекраска TikTok"),
-                Local.of("Глубокое применение палитры ко всем экранам"), Themes.isEnabled(),
-                on -> { Themes.setEnabled(on); markRestartNeeded(); rebuild(); }));
-        themeMain.addView(divider());
-        themeMain.addView(toggleRow("auto_awesome", Local.of("Динамический Material You"),
-                Local.of("Цвета из обоев устройства или выбранного зерна"), Themes.isMaterial(),
-                on -> { Themes.setMaterial(on); Accent.setMaterial(on); markRestartNeeded(); rebuild(); }));
-        themeMain.addView(divider());
-        themeMain.addView(toggleRow("brightness", Local.of("Глубокий AMOLED чёрный"),
-                Local.of("Абсолютно чёрный фон в тёмной теме"), Themes.amoledChosen(),
-                on -> { Themes.setAmoled(on); markRestartNeeded(); rebuild(); }));
-        themeMain.addView(divider());
-        themeMain.addView(StudioComponents.expressiveSlider(this, skin, a,
-                Local.of("Насыщенность темы"), Themes.strength(), 0, 100, "%",
-                v -> { Themes.setStrength(v); Themes.repaintVisible(); }));
-        column.addView(wrapCard(themeMain));
-
-        // Visual Accent & Material Seeds Circle Strip + Custom Wheel
-        column.addView(sectionHeader(Local.of("Палитра акцента (круги + цветовой круг)")));
-        LinearLayout circleCard = cardContainer(false);
-        HorizontalScrollView seedScroll = new HorizontalScrollView(this);
-        seedScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout seedRow = new LinearLayout(this);
-        seedRow.setOrientation(LinearLayout.HORIZONTAL);
-        seedRow.setPadding(dp(14), dp(12), dp(14), dp(12));
-
-        // First: Full rainbow wheel picker button
-        final int customCol = Accent.custom();
-        final StudioComponents.SwatchCircle wheelBtn = new StudioComponents.SwatchCircle(
-                this, customCol != 0 ? customCol : 0x00000000, customCol != 0);
-        wheelBtn.setCustomWheelMode(true);
-        wheelBtn.setOnClickListener(v -> ColorWheelPicker.show(
-                this, skin, Local.of("Свой цвет акцента"), accent(), false, picked -> {
-                    Accent.setMaterial(false);
-                    Themes.setMaterial(false);
-                    Accent.setCustom(picked);
-                    AppearanceColors.set(AppearanceColors.ACCENT, picked);
+            int currentSeed = MaterialSeeds.seed();
+            for (int i = 0; i < MaterialSeeds.SEEDS.length; i++) {
+                final int seed = MaterialSeeds.SEEDS[i];
+                int[] sw = MaterialSeeds.swatch(seed, skin.dark());
+                boolean sel = Themes.isMaterial() && seed == currentSeed && customCol == 0;
+                StudioComponents.SwatchCircle dot = new StudioComponents.SwatchCircle(this, sw[0], sel);
+                dot.setTriTone(sw[0], sw[1], sw[2]);
+                dot.setOnClickListener(v -> {
+                    Themes.setEnabled(true);
+                    Themes.setMaterial(true);
+                    Accent.setCustom(0);
+                    MaterialSeeds.choose(seed);
+                    AppearanceColors.set(AppearanceColors.ACCENT, Accent.colour());
                     markRestartNeeded();
                     rebuild();
-                }));
-        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(dp(48), dp(48));
-        wLp.rightMargin = dp(8);
-        seedRow.addView(wheelBtn, wLp);
+                });
+                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+                if (i < MaterialSeeds.SEEDS.length - 1) sLp.rightMargin = dp(8);
+                seedRow.addView(dot, sLp);
+            }
+            seedScroll.addView(seedRow);
+            circleCard.addView(seedScroll);
+            column.addView(wrapCard(circleCard));
 
-        int currentSeed = MaterialSeeds.seed();
-        for (int i = 0; i < MaterialSeeds.SEEDS.length; i++) {
-            final int seed = MaterialSeeds.SEEDS[i];
-            int[] sw = MaterialSeeds.swatch(seed, skin.dark());
-            boolean sel = Themes.isMaterial() && seed == currentSeed && customCol == 0;
-            StudioComponents.SwatchCircle dot = new StudioComponents.SwatchCircle(this, sw[0], sel);
-            dot.setTriTone(sw[0], sw[1], sw[2]);
-            dot.setOnClickListener(v -> {
-                Themes.setEnabled(true);
-                Themes.setMaterial(true);
-                Accent.setCustom(0);
-                MaterialSeeds.choose(seed);
-                AppearanceColors.set(AppearanceColors.ACCENT, Accent.colour());
-                markRestartNeeded();
-                rebuild();
-            });
-            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(dp(48), dp(48));
-            if (i < MaterialSeeds.SEEDS.length - 1) sLp.rightMargin = dp(8);
-            seedRow.addView(dot, sLp);
-        }
-        seedScroll.addView(seedRow);
-        circleCard.addView(seedScroll);
-        column.addView(wrapCard(circleCard));
-
-        // 9 Visual Theme Preview Cards Carousel
-        column.addView(sectionHeader(Local.of("Готовые темы (превью)")));
-        HorizontalScrollView presetScroll = new HorizontalScrollView(this);
-        presetScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout presetRow = new LinearLayout(this);
-        presetRow.setOrientation(LinearLayout.HORIZONTAL);
-        presetRow.setPadding(dp(16), dp(4), dp(16), dp(10));
-        int currentPreset = Themes.currentPreset();
-        for (int i = 0; i < Themes.PRESET_COUNT; i++) {
-            final int idx = i;
-            StudioComponents.ThemePreviewCard card = new StudioComponents.ThemePreviewCard(
-                    this, skin, idx, idx == currentPreset, () -> {
-                        Themes.preset(idx);
-                        markRestartNeeded();
-                        rebuild();
-                    });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lp.leftMargin = dp(10);
-            presetRow.addView(card, lp);
-        }
-        presetScroll.addView(presetRow);
-        column.addView(presetScroll);
-
-        // Per-role visual color rows (Background, Surface, Accent, Likes, Tabs, etc.)
-        column.addView(sectionHeader(Local.of("Точная настройка ролей цвета")));
-        for (final String role : AppearanceColors.ROLES) {
-            int val = AppearanceColors.get(role);
-            int displayColor = val != 0 ? val : roleDefaultColor(role);
-            View r = StudioComponents.colorRoleRow(
-                    this, skin, a,
-                    AppearanceColors.label(role),
-                    val != 0 ? Local.of("Свой оттенок") : Local.of("Авто по теме"),
-                    displayColor, val != 0,
-                    () -> ColorWheelPicker.show(this, skin, AppearanceColors.label(role),
-                            displayColor, false, picked -> {
-                                AppearanceColors.set(role, picked);
-                                if (AppearanceColors.ACCENT.equals(role)) {
-                                    Accent.setCustom(picked);
-                                }
-                                Themes.repaintVisible();
-                                markRestartNeeded();
-                                rebuild();
-                            }),
-                    () -> {
-                        AppearanceColors.set(role, 0);
-                        Themes.repaintVisible();
-                        markRestartNeeded();
-                        rebuild();
-                    });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(dp(16), dp(3), dp(16), dp(5));
-            column.addView(r, lp);
-        }
-
-        // 4. Typing Animation (permanent visible section!)
-        column.addView(sectionHeader(Local.of("Анимация набора текста")));
-        LinearLayout typingBox = cardContainer(false);
-        typingBox.addView(toggleRow("edit", Local.of("Анимация набора"),
-                Local.of("Плавное появление, размытие букв и бегущий курсор"),
-                TextAnim.on(), on -> {
-                    TextAnim.set(on);
-                    rebuild();
-                }));
-        typingBox.addView(divider());
-        String[] speedChips = {Local.of("Быстро"), Local.of("Плавно"), Local.of("Мягко")};
-        typingBox.addView(StudioComponents.chipFlow(this, skin, a, speedChips, TypingAnim.speed(),
-                idx -> { TypingAnim.setSpeed(idx); rebuild(); }));
-        typingBox.addView(divider());
-        typingBox.addView(toggleRow("animation", Local.of("Размытие новых букв"), null,
-                TypingAnim.on(TypingAnim.BLUR), on -> TypingAnim.set(TypingAnim.BLUR, on)));
-        typingBox.addView(divider());
-        typingBox.addView(toggleRow("tune", Local.of("Полные настройки анимации"), null,
-                TypingAnim.on(TypingAnim.CURSOR), on -> {
-                    TypingAnim.set(TypingAnim.CURSOR, on);
-                }));
-        typingBox.addView(divider());
-        typingBox.addView(actionRow("sliders", Local.of("Открыть панель анимации"), null,
-                () -> TextAnim.openSettings(this)));
-        column.addView(wrapCard(typingBox));
-
-        // 5. Stock TikTok UI Upgrades (Expressive / Material You + NavBar)
-        column.addView(sectionHeader(Local.of("TikTok MD3 и Навигация")));
-        LinearLayout navBox = cardContainer(false);
-        navBox.addView(toggleRow("home", Local.of("Верхние вкладки MD3"),
-                Local.of("Expressive пилюля или Material You индикатор ленты"),
-                Md3.isOn(Md3.KEY_FEED), on -> { Md3.set(Md3.KEY_FEED, on); markRestartNeeded(); }));
-        navBox.addView(divider());
-        navBox.addView(toggleRow("account_circle", Local.of("Профиль в стиле Studio"),
-                Local.of("Современные карточки, вкладки и баннер профиля"),
-                Md3.isOn(Md3.KEY_PROFILE), on -> { Md3.set(Md3.KEY_PROFILE, on); markRestartNeeded(); }));
-        navBox.addView(divider());
-        navBox.addView(toggleRow("chat_bubble", Local.of("Сообщения MD3"),
-                Local.of("Скруглённые чаты, папки и чистый список входящих"),
-                Md3.isOn(Md3.KEY_INBOX), on -> { Md3.set(Md3.KEY_INBOX, on); markRestartNeeded(); }));
-        navBox.addView(divider());
-        navBox.addView(toggleRow("chat", Local.of("Комментарии MD3"),
-                Local.of("Акцентные ветки ответов и скругление панели"),
-                CommentStyle.enabled(), on -> CommentStyle.set(on)));
-        navBox.addView(divider());
-        navBox.addView(toggleRow("view_compact", Local.of("Капсула нижней панели"),
-                Local.of("Плавающая или пристыкованная панель вкладок"),
-                NavBar.isEnabled(), on -> { NavBar.setEnabled(on); markRestartNeeded(); rebuild(); }));
-        if (NavBar.isEnabled()) {
-            navBox.addView(divider());
-            navBox.addView(StudioComponents.chipFlow(this, skin, a,
-                    new String[]{Local.of("Плавающая капсула"), Local.of("Полная панель")},
-                    NavBar.navStyle(), idx -> { NavBar.setNavStyle(idx); rebuild(); }));
-            navBox.addView(StudioComponents.chipFlow(this, skin, a,
-                    new String[]{Local.of("Активная подпись"), Local.of("Все подписи"), Local.of("Без подписей")},
-                    NavBar.navLabels(), idx -> { NavBar.setNavLabels(idx); rebuild(); }));
-            navBox.addView(StudioComponents.chipFlow(this, skin, a,
-                    new String[]{Local.of("Компакт"), Local.of("Обычная"), Local.of("Высокая")},
-                    NavBar.navHeight(), idx -> { NavBar.setNavHeight(idx); rebuild(); }));
-            navBox.addView(divider());
-            navBox.addView(toggleRow("visibility_off", Local.of("Оставлять на чистом экране"), null,
-                    NavBar.isKept(), NavBar::setKept));
-        }
-        column.addView(wrapCard(navBox));
-
-        // 6. Profile Banner & Avatar Shapes
-        column.addView(sectionHeader(Local.of("Баннер профиля и Форма аватарки")));
-        LinearLayout profBox = cardContainer(false);
-        profBox.addView(toggleRow("banner", Local.of("Баннер в шапке профиля"),
-                Local.of("Отображать декоративный баннер за аватаркой"),
-                ProfileMd3.bannerEnabled(), on -> { ProfileMd3.setBannerEnabled(on); rebuild(); }));
-        if (ProfileMd3.bannerEnabled()) {
-            profBox.addView(divider());
-            profBox.addView(StudioComponents.chipFlow(this, skin, a,
-                    new String[]{Local.of("Авто"), Local.of("Аврора"), Local.of("Закат"), Local.of("Неон"), Local.of("Графит")},
-                    ProfileMd3.bannerStyle(), idx -> { ProfileMd3.setBannerStyle(idx); rebuild(); }));
-            profBox.addView(divider());
-            profBox.addView(StudioComponents.expressiveSlider(this, skin, a,
-                    Local.of("Высота баннера"), ProfileMd3.bannerHeightDp(), 88, 160, "dp",
-                    ProfileMd3::setBannerHeightDp));
-            profBox.addView(divider());
-            profBox.addView(actionRow("photo", Local.of("Выбрать фото из галереи"),
-                    Local.of("Установить свою картинку на фон шапки профиля"), () -> {
-                        try {
-                            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                            i.addCategory(Intent.CATEGORY_OPENABLE);
-                            i.setType("image/*");
-                            startActivityForResult(i, PICK_BANNER);
-                        } catch (Throwable e) {
-                            Toast.makeText(this, String.valueOf(e), Toast.LENGTH_SHORT).show();
-                        }
-                    }));
-        }
-        profBox.addView(divider());
-        profBox.addView(toggleRow("restart", Local.of("Плавное вращение рамки аватарки"), null,
-                AvatarShape.spins(), on -> AvatarShape.setSpin(this, on)));
-        column.addView(wrapCard(profBox));
-
-        column.addView(StudioComponents.avatarShapeCarousel(this, skin, a, AvatarShape.chosen(), key -> {
-            AvatarShape.choose(this, key);
-            rebuild();
-        }));
-
-        // 7. Typography & Emoji (Fixed wide cards + real preview Typeface)
-        column.addView(sectionHeader(Local.of("Шрифт и Эмодзи")));
-        List<String> fontKeys = new ArrayList<>();
-        List<String> fontNames = new ArrayList<>();
-        for (String key : Fonts.PRESETS) {
-            fontKeys.add(key);
-            fontNames.add(fontDisplayName(key));
-        }
-        column.addView(StudioComponents.fontCarousel(this, skin, a, fontKeys, fontNames, Fonts.name(), key -> {
-            Fonts.choose(key);
-            markRestartNeeded();
-            rebuild();
-        }));
-        LinearLayout fontCard = cardContainer(false);
-        fontCard.addView(actionRow("text_fields", Local.of("Загрузить свой шрифт (.ttf / .otf)"), null, () -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("*/*");
-            startActivityForResult(i, PICK_FONT);
-        }));
-        fontCard.addView(divider());
-        fontCard.addView(actionRow("sparkles", Local.of("Стиль эмодзи: ") + Fonts.emoji(),
-                Local.of("Переключить набор эмодзи или выбрать .ttf файл"), () -> {
-                    Panel p = Panel.with(this, skin, Local.of("Пакет эмодзи"));
-                    String cur = Fonts.emoji();
-                    p.option("System", "system".equals(cur), true, () -> { Fonts.chooseEmoji(this, "system"); markRestartNeeded(); rebuild(); });
-                    p.option("Twemoji", "twemoji".equals(cur), true, () -> { Fonts.chooseEmoji(this, "twemoji"); markRestartNeeded(); rebuild(); });
-                    for (EmojiPackManager.Pack pack : EmojiPackManager.packs(this)) {
-                        p.option(pack.name, pack.id.equals(cur), true, () -> {
-                            Fonts.chooseEmoji(this, pack.id);
+            HorizontalScrollView presetScroll = new HorizontalScrollView(this);
+            presetScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout presetRow = new LinearLayout(this);
+            presetRow.setOrientation(LinearLayout.HORIZONTAL);
+            presetRow.setPadding(dp(16), dp(4), dp(16), dp(10));
+            int currentPreset = Themes.currentPreset();
+            for (int i = 0; i < Themes.PRESET_COUNT; i++) {
+                final int idx = i;
+                StudioComponents.ThemePreviewCard card = new StudioComponents.ThemePreviewCard(
+                        this, skin, idx, idx == currentPreset, () -> {
+                            Themes.preset(idx);
                             markRestartNeeded();
                             rebuild();
                         });
-                    }
-                    p.primary(Local.of("Файл .ttf"), () -> {
-                        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                        i.addCategory(Intent.CATEGORY_OPENABLE);
-                        i.setType("*/*");
-                        startActivityForResult(i, PICK_EMOJI);
-                    });
-                    p.show();
-                }));
-        column.addView(wrapCard(fontCard));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) lp.leftMargin = dp(10);
+                presetRow.addView(card, lp);
+            }
+            presetScroll.addView(presetRow);
+            column.addView(presetScroll);
 
-        // 8. Feed Rail Customization (Fixed spacing, preview, non-truncated labels)
-        column.addView(sectionHeader(Local.of("Кнопки ленты справа")));
-        LinearLayout railCard = cardContainer(false);
-        View railPreview = RailStyle.preview(this, skin);
-        LinearLayout.LayoutParams rpLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rpLp.setMargins(dp(12), dp(10), dp(12), dp(6));
-        railCard.addView(railPreview, rpLp);
-
-        railCard.addView(StudioComponents.chipFlow(this, skin, a,
-                new String[]{Local.of("Минимал"), Local.of("Expressive"), Local.of("Стекло"), Local.of("Сброс")},
-                -1, idx -> {
-                    if (idx < 3) RailStyle.applyPreset(idx);
-                    else RailStyle.resetDefaults();
-                    rebuild();
-                }));
-
-        int shapeIdx = indexOf(RailStyle.SHAPES, RailStyle.shape());
-        railCard.addView(StudioComponents.chipFlow(this, skin, a, RailStyle.SHAPES, shapeIdx,
-                idx -> { RailStyle.setShape(RailStyle.SHAPES[idx]); rebuild(); }));
-        railCard.addView(StudioComponents.chipFlow(this, skin, a,
-                new String[]{"Material You", "Liquid Glass", "Tonal"},
-                RailStyle.bgMode(), idx -> { RailStyle.setBgMode(idx); rebuild(); }));
-        railCard.addView(StudioComponents.chipFlow(this, skin, a, RailStyle.LIKE_ICONS,
-                indexOf(RailStyle.LIKE_ICONS, RailStyle.likeIcon()),
-                idx -> { RailStyle.setLikeIcon(RailStyle.LIKE_ICONS[idx]); rebuild(); }));
-        railCard.addView(StudioComponents.chipFlow(this, skin, a, RailStyle.DISC_SHAPES,
-                indexOf(RailStyle.DISC_SHAPES, RailStyle.discShape()),
-                idx -> { RailStyle.setDiscShape(RailStyle.DISC_SHAPES[idx]); rebuild(); }));
-
-        railCard.addView(divider());
-        railCard.addView(StudioComponents.expressiveSlider(this, skin, a,
-                Local.of("Масштаб кнопок"), RailStyle.scalePct(), 80, 120, "%",
-                RailStyle::setScalePct));
-        railCard.addView(StudioComponents.expressiveSlider(this, skin, a,
-                Local.of("Прозрачность подложек"), RailStyle.alphaPct(), 20, 100, "%",
-                RailStyle::setAlphaPct));
-        railCard.addView(StudioComponents.expressiveSlider(this, skin, a,
-                Local.of("Интервал между кнопками"), RailStyle.spacingDp(), 0, 12, "dp",
-                RailStyle::setSpacingDp));
-        railCard.addView(divider());
-        railCard.addView(toggleRow("restart", Local.of("Вращение музыкального диска"), null,
-                RailStyle.discSpin(), RailStyle::setDiscSpin));
-        column.addView(wrapCard(railCard));
-
-        // 9. App Launcher Icons
-        column.addView(sectionHeader(Local.of("Иконка приложения")));
-        HorizontalScrollView iconScroll = new HorizontalScrollView(this);
-        iconScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout iconRow = new LinearLayout(this);
-        iconRow.setOrientation(LinearLayout.HORIZONTAL);
-        iconRow.setPadding(dp(16), dp(4), dp(16), dp(10));
-        String activeIcon = Launcher.chosen();
-        for (final String key : Launcher.shown()) {
-            boolean sel = key.equals(activeIcon);
-            LinearLayout tile = new LinearLayout(this);
-            tile.setOrientation(LinearLayout.VERTICAL);
-            tile.setGravity(Gravity.CENTER);
-            tile.setMinimumWidth(dp(92));
-            tile.setPadding(dp(10), dp(10), dp(10), dp(10));
-            tile.setBackground(StudioComponents.roundedRect(
-                    sel ? Expressive.mix(skin.card, a, 0.2f) : skin.card,
-                    dpf(18f), sel ? a : (skin.dark() ? 0x22FFFFFF : 0x18000000), dp(sel ? 2f : 1f)));
-
-            ImageView iv = new ImageView(this);
-            Bitmap bmp = Launcher.preview(key);
-            if (bmp != null) iv.setImageBitmap(bmp);
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            tile.addView(iv, new LinearLayout.LayoutParams(dp(56), dp(56)));
-
-            TextView lbl = new TextView(this);
-            lbl.setText(Launcher.nameOf(key));
-            lbl.setTextColor(sel ? a : skin.muted());
-            lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            lbl.setSingleLine(true);
-            lbl.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lLp.topMargin = dp(6);
-            tile.addView(lbl, lLp);
-
-            tile.setOnClickListener(v -> {
-                Launcher.choose(this, key);
-                rebuild();
-            });
-            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tLp.rightMargin = dp(10);
-            iconRow.addView(tile, tLp);
+            for (final String role : AppearanceColors.ROLES) {
+                int val = AppearanceColors.get(role);
+                int displayColor = val != 0 ? val : roleDefaultColor(role);
+                View r = StudioComponents.colorRoleRow(
+                        this, skin, a,
+                        AppearanceColors.label(role),
+                        val != 0 ? Local.of("Свой оттенок") : Local.of("Авто по теме"),
+                        displayColor, val != 0,
+                        () -> ColorWheelPicker.show(this, skin, AppearanceColors.label(role),
+                                displayColor, false, picked -> {
+                                    AppearanceColors.set(role, picked);
+                                    if (AppearanceColors.ACCENT.equals(role)) {
+                                        Accent.setCustom(picked);
+                                    }
+                                    Themes.repaintVisible();
+                                    markRestartNeeded();
+                                    rebuild();
+                                }),
+                        () -> {
+                            AppearanceColors.set(role, 0);
+                            Themes.repaintVisible();
+                            markRestartNeeded();
+                            rebuild();
+                        });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(dp(16), dp(3), dp(16), dp(5));
+                column.addView(r, lp);
+            }
         }
-        iconScroll.addView(iconRow);
-        column.addView(iconScroll);
 
-        LinearLayout customIconBox = cardContainer(false);
-        customIconBox.addView(actionRow("photo", Text.CUSTOM_ICON,
-                Local.of("Загрузить свою картинку на рабочий стол"), () -> CustomIcon.pick(this)));
-        column.addView(wrapCard(customIconBox));
+        // Section 2: NavBar & Stock TikTok UI Upgrades
+        column.addView(accordionHeader(2, "view_compact", Local.of("Навигация и TikTok MD3"),
+                Local.of("Верхние вкладки, чаты, комментарии и нижняя капсула")));
+        if (designOpen[2]) {
+            LinearLayout navBox = cardContainer(false);
+            navBox.addView(toggleRow("home", Local.of("Верхние вкладки MD3"),
+                    Local.of("Expressive пилюля или Material You индикатор ленты"),
+                    Md3.isOn(Md3.KEY_FEED), on -> { Md3.set(Md3.KEY_FEED, on); markRestartNeeded(); }));
+            navBox.addView(divider());
+            navBox.addView(toggleRow("account_circle", Local.of("Профиль в стиле Studio"),
+                    Local.of("Современные карточки, вкладки и баннер профиля"),
+                    Md3.isOn(Md3.KEY_PROFILE), on -> { Md3.set(Md3.KEY_PROFILE, on); markRestartNeeded(); }));
+            navBox.addView(divider());
+            navBox.addView(toggleRow("chat_bubble", Local.of("Сообщения MD3"),
+                    Local.of("Скруглённые чаты, папки и чистый список входящих"),
+                    Md3.isOn(Md3.KEY_INBOX), on -> { Md3.set(Md3.KEY_INBOX, on); markRestartNeeded(); }));
+            navBox.addView(divider());
+            navBox.addView(toggleRow("chat", Local.of("Комментарии MD3"),
+                    Local.of("Акцентные ветки ответов и скругление панели"),
+                    CommentStyle.enabled(), CommentStyle::set));
+            navBox.addView(divider());
+            navBox.addView(toggleRow("view_compact", Local.of("Капсула нижней панели"),
+                    Local.of("Плавающая или пристыкованная панель вкладок"),
+                    NavBar.isEnabled(), on -> { NavBar.setEnabled(on); markRestartNeeded(); rebuild(); }));
+            if (NavBar.isEnabled()) {
+                navBox.addView(divider());
+                navBox.addView(StudioComponents.chipFlow(this, skin, a,
+                        new String[]{Local.of("Плавающая капсула"), Local.of("Полная панель")},
+                        NavBar.navStyle(), idx -> { NavBar.setNavStyle(idx); rebuild(); }));
+                navBox.addView(StudioComponents.chipFlow(this, skin, a,
+                        new String[]{Local.of("Активная подпись"), Local.of("Все подписи"), Local.of("Без подписей")},
+                        NavBar.navLabels(), idx -> { NavBar.setNavLabels(idx); rebuild(); }));
+                navBox.addView(StudioComponents.chipFlow(this, skin, a,
+                        new String[]{Local.of("Компакт"), Local.of("Обычная"), Local.of("Высокая")},
+                        NavBar.navHeight(), idx -> { NavBar.setNavHeight(idx); rebuild(); }));
+                navBox.addView(divider());
+                navBox.addView(toggleRow("visibility_off", Local.of("Оставлять на чистом экране"), null,
+                        NavBar.isKept(), NavBar::setKept));
+            }
+            column.addView(wrapCard(navBox));
+        }
+
+        // Section 3: Profile Banner & Avatar Shapes
+        column.addView(accordionHeader(3, "banner", Local.of("Профиль, Баннер и Аватарка"),
+                Local.of("Фон шапки профиля и форма аватарки")));
+        if (designOpen[3]) {
+            LinearLayout profBox = cardContainer(false);
+            profBox.addView(toggleRow("banner", Local.of("Баннер в шапке профиля"),
+                    Local.of("Отображать декоративный баннер за аватаркой"),
+                    ProfileMd3.bannerEnabled(), on -> { ProfileMd3.setBannerEnabled(on); rebuild(); }));
+            if (ProfileMd3.bannerEnabled()) {
+                profBox.addView(divider());
+                profBox.addView(StudioComponents.chipFlow(this, skin, a,
+                        new String[]{Local.of("Авто"), Local.of("Аврора"), Local.of("Закат"), Local.of("Неон"), Local.of("Графит")},
+                        ProfileMd3.bannerStyle(), idx -> { ProfileMd3.setBannerStyle(idx); rebuild(); }));
+                profBox.addView(divider());
+                profBox.addView(StudioComponents.expressiveSlider(this, skin, a,
+                        Local.of("Высота баннера"), ProfileMd3.bannerHeightDp(), 88, 160, "dp",
+                        ProfileMd3::setBannerHeightDp));
+                profBox.addView(divider());
+                profBox.addView(actionRow("photo", Local.of("Выбрать фото из галереи"),
+                        Local.of("Установить свою картинку на фон шапки профиля"), () -> {
+                            try {
+                                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                                i.addCategory(Intent.CATEGORY_OPENABLE);
+                                i.setType("image/*");
+                                startActivityForResult(i, PICK_BANNER);
+                            } catch (Throwable e) {
+                                Toast.makeText(this, String.valueOf(e), Toast.LENGTH_SHORT).show();
+                            }
+                        }));
+            }
+            profBox.addView(divider());
+            profBox.addView(toggleRow("restart", Local.of("Плавное вращение рамки аватарки"), null,
+                    AvatarShape.spins(), on -> AvatarShape.setSpin(this, on)));
+            column.addView(wrapCard(profBox));
+
+            column.addView(StudioComponents.avatarShapeCarousel(this, skin, a, AvatarShape.chosen(), key -> {
+                AvatarShape.choose(this, key);
+                rebuild();
+            }));
+        }
+
+        // Section 4: Fonts, Emoji & Typing Animation
+        column.addView(accordionHeader(4, "text_fields", Local.of("Шрифты, Эмодзи и Набор текста"),
+                Local.of("Шрифт: ") + fontDisplayName(Fonts.name()) + Local.of(" • Анимация букв")));
+        if (designOpen[4]) {
+            List<String> fontKeys = new ArrayList<>();
+            List<String> fontNames = new ArrayList<>();
+            for (String key : Fonts.PRESETS) {
+                fontKeys.add(key);
+                fontNames.add(fontDisplayName(key));
+            }
+            column.addView(StudioComponents.fontCarousel(this, skin, a, fontKeys, fontNames, Fonts.name(), key -> {
+                Fonts.choose(key);
+                markRestartNeeded();
+                rebuild();
+            }));
+            LinearLayout fontCard = cardContainer(false);
+            fontCard.addView(actionRow("text_fields", Local.of("Загрузить свой шрифт (.ttf / .otf)"), null, () -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                startActivityForResult(i, PICK_FONT);
+            }));
+            fontCard.addView(divider());
+            fontCard.addView(actionRow("sparkles", Local.of("Стиль эмодзи: ") + Fonts.emoji(),
+                    Local.of("Переключить набор эмодзи или выбрать .ttf файл"), () -> {
+                        Panel p = Panel.with(this, skin, Local.of("Пакет эмодзи"));
+                        String cur = Fonts.emoji();
+                        p.option("System", "system".equals(cur), true, () -> { Fonts.chooseEmoji(this, "system"); markRestartNeeded(); rebuild(); });
+                        p.option("Twemoji", "twemoji".equals(cur), true, () -> { Fonts.chooseEmoji(this, "twemoji"); markRestartNeeded(); rebuild(); });
+                        for (EmojiPackManager.Pack pack : EmojiPackManager.packs(this)) {
+                            p.option(pack.name, pack.id.equals(cur), true, () -> {
+                                Fonts.chooseEmoji(this, pack.id);
+                                markRestartNeeded();
+                                rebuild();
+                            });
+                        }
+                        p.primary(Local.of("Файл .ttf"), () -> {
+                            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                            i.addCategory(Intent.CATEGORY_OPENABLE);
+                            i.setType("*/*");
+                            startActivityForResult(i, PICK_EMOJI);
+                        });
+                        p.show();
+                    }));
+            column.addView(wrapCard(fontCard));
+
+            LinearLayout typingBox = cardContainer(false);
+            typingBox.addView(toggleRow("edit", Local.of("Анимация набора"),
+                    Local.of("Плавное появление, размытие букв и бегущий курсор"),
+                    TextAnim.on(), TextAnim::set));
+            typingBox.addView(divider());
+            String[] speedChips = {Local.of("Быстро"), Local.of("Плавно"), Local.of("Мягко")};
+            typingBox.addView(StudioComponents.chipFlow(this, skin, a, speedChips, TypingAnim.speed(),
+                    idx -> { TypingAnim.setSpeed(idx); rebuild(); }));
+            typingBox.addView(divider());
+            typingBox.addView(toggleRow("animation", Local.of("Размытие новых букв"), null,
+                    TypingAnim.on(TypingAnim.BLUR), on -> TypingAnim.set(TypingAnim.BLUR, on)));
+            typingBox.addView(divider());
+            typingBox.addView(toggleRow("tune", Local.of("Анимация курсора"), null,
+                    TypingAnim.on(TypingAnim.CURSOR), on -> TypingAnim.set(TypingAnim.CURSOR, on)));
+            typingBox.addView(divider());
+            typingBox.addView(actionRow("sliders", Local.of("Полные настройки анимации"),
+                    Local.of("В теме ImbaTok Studio"), () -> TextAnim.openSettings(this)));
+            column.addView(wrapCard(typingBox));
+        }
+
+        // Section 5: Feed Rail Buttons
+        column.addView(accordionHeader(5, "tune", Local.of("Кнопки ленты справа"),
+                Local.of("Форма, лайк, диск, отступы и прозрачность")));
+        if (designOpen[5]) {
+            LinearLayout railCard = cardContainer(false);
+            View railPreview = RailStyle.preview(this, skin);
+            LinearLayout.LayoutParams rpLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rpLp.setMargins(dp(12), dp(10), dp(12), dp(6));
+            railCard.addView(railPreview, rpLp);
+
+            railCard.addView(StudioComponents.chipFlow(this, skin, a,
+                    new String[]{Local.of("Минимал"), Local.of("Expressive"), Local.of("Стекло"), Local.of("Сброс")},
+                    -1, idx -> {
+                        if (idx < 3) RailStyle.applyPreset(idx);
+                        else RailStyle.resetDefaults();
+                        rebuild();
+                    }));
+
+            int shapeIdx = indexOf(RailStyle.SHAPES, RailStyle.shape());
+            railCard.addView(StudioComponents.chipFlow(this, skin, a, RailStyle.SHAPES, shapeIdx,
+                    idx -> { RailStyle.setShape(RailStyle.SHAPES[idx]); rebuild(); }));
+            railCard.addView(StudioComponents.chipFlow(this, skin, a,
+                    new String[]{"Material You", "Liquid Glass", "Tonal"},
+                    RailStyle.bgMode(), idx -> { RailStyle.setBgMode(idx); rebuild(); }));
+            railCard.addView(StudioComponents.chipFlow(this, skin, a, RailStyle.LIKE_ICONS,
+                    indexOf(RailStyle.LIKE_ICONS, RailStyle.likeIcon()),
+                    idx -> { RailStyle.setLikeIcon(RailStyle.LIKE_ICONS[idx]); rebuild(); }));
+            railCard.addView(StudioComponents.chipFlow(this, skin, a, RailStyle.DISC_SHAPES,
+                    indexOf(RailStyle.DISC_SHAPES, RailStyle.discShape()),
+                    idx -> { RailStyle.setDiscShape(RailStyle.DISC_SHAPES[idx]); rebuild(); }));
+
+            railCard.addView(divider());
+            railCard.addView(StudioComponents.expressiveSlider(this, skin, a,
+                    Local.of("Масштаб кнопок"), RailStyle.scalePct(), 80, 120, "%",
+                    RailStyle::setScalePct));
+            railCard.addView(StudioComponents.expressiveSlider(this, skin, a,
+                    Local.of("Прозрачность подложек"), RailStyle.alphaPct(), 20, 100, "%",
+                    RailStyle::setAlphaPct));
+            railCard.addView(StudioComponents.expressiveSlider(this, skin, a,
+                    Local.of("Интервал между кнопками"), RailStyle.spacingDp(), 0, 12, "dp",
+                    RailStyle::setSpacingDp));
+            railCard.addView(divider());
+            railCard.addView(toggleRow("restart", Local.of("Вращение музыкального диска"), null,
+                    RailStyle.discSpin(), RailStyle::setDiscSpin));
+            column.addView(wrapCard(railCard));
+        }
+
+        // Section 6: App Launcher Icons (clean rounded icons, no harsh squares!)
+        column.addView(accordionHeader(6, "widgets", Local.of("Иконка приложения"),
+                Launcher.nameOf(Launcher.chosen())));
+        if (designOpen[6]) {
+            HorizontalScrollView iconScroll = new HorizontalScrollView(this);
+            iconScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout iconRow = new LinearLayout(this);
+            iconRow.setOrientation(LinearLayout.HORIZONTAL);
+            iconRow.setPadding(dp(16), dp(4), dp(16), dp(10));
+            String activeIcon = Launcher.chosen();
+            for (final String key : Launcher.shown()) {
+                boolean sel = key.equals(activeIcon);
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                tile.setMinimumWidth(dp(92));
+                tile.setPadding(dp(10), dp(10), dp(10), dp(10));
+                tile.setBackground(StudioComponents.roundedRect(
+                        sel ? Expressive.mix(skin.card, a, 0.2f) : skin.card,
+                        dpf(18f), sel ? a : (skin.dark() ? 0x22FFFFFF : 0x18000000), dp(sel ? 2f : 1f)));
+
+                ImageView iv = new ImageView(this);
+                Bitmap bmp = Launcher.preview(key);
+                if (bmp != null) iv.setImageBitmap(bmp);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                if (Build.VERSION.SDK_INT >= 21) {
+                    iv.setClipToOutline(true);
+                    iv.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                        @Override public void getOutline(View v, android.graphics.Outline outline) {
+                            outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dpf(16f));
+                        }
+                    });
+                }
+                tile.addView(iv, new LinearLayout.LayoutParams(dp(56), dp(56)));
+
+                TextView lbl = new TextView(this);
+                lbl.setText(Launcher.nameOf(key));
+                lbl.setTextColor(sel ? a : skin.muted());
+                lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                lbl.setSingleLine(true);
+                lbl.setEllipsize(TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lLp.topMargin = dp(6);
+                tile.addView(lbl, lLp);
+
+                tile.setOnClickListener(v -> {
+                    Launcher.choose(this, key);
+                    rebuild();
+                });
+                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tLp.rightMargin = dp(10);
+                iconRow.addView(tile, tLp);
+            }
+            iconScroll.addView(iconRow);
+            column.addView(iconScroll);
+
+            LinearLayout customIconBox = cardContainer(false);
+            customIconBox.addView(actionRow("photo", Text.CUSTOM_ICON,
+                    Local.of("Загрузить свою картинку на рабочий стол"), () -> CustomIcon.pick(this)));
+            column.addView(wrapCard(customIconBox));
+        }
+    }
+
+    private View accordionHeader(final int index, String icon, String title, String subtitle) {
+        LinearLayout row = cardContainer(designOpen[index]);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        int a = accent();
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(SettingsGlyph.make(icon, a));
+        LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        iLp.rightMargin = dp(12);
+        row.addView(iv, iLp);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(skin.text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        texts.addView(t);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView s = new TextView(this);
+            s.setText(subtitle);
+            s.setTextColor(skin.muted());
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            s.setSingleLine(true);
+            s.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(s);
+        }
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView chevron = new TextView(this);
+        chevron.setText(designOpen[index] ? "▲" : "▼");
+        chevron.setTextColor(designOpen[index] ? a : skin.muted());
+        chevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        row.addView(chevron);
+
+        row.setOnClickListener(v -> {
+            Motion.press(v);
+            designOpen[index] = !designOpen[index];
+            rebuild();
+        });
+        return wrapCard(row);
     }
 
     // =========================================================================

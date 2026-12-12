@@ -1051,6 +1051,7 @@ public final class ViewEditor {
     public static void beginHere(Activity activity) {
         load();
         editing = true;
+        collapsed = true;
         if (activity != null) attach(activity);
     }
 
@@ -1238,7 +1239,7 @@ public final class ViewEditor {
             topBar.setClickable(true);
 
             FrameLayout.LayoutParams tbLp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             tbLp.topMargin = statusInset() + dp(10);
             tbLp.leftMargin = dp(8);
@@ -1294,6 +1295,12 @@ public final class ViewEditor {
 
         void rebuildTopBar() {
             topBar.removeAllViews();
+            android.widget.HorizontalScrollView toolsScroll = new android.widget.HorizontalScrollView(activity);
+            toolsScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout tools = new LinearLayout(activity);
+            tools.setOrientation(LinearLayout.HORIZONTAL);
+            tools.setGravity(Gravity.CENTER_VERTICAL);
+
             String[] modes = {Local.of("Выбор"), Local.of("Двигать"), Local.of("Листать")};
             for (int i = 0; i < modes.length; i++) {
                 final int m = i;
@@ -1313,32 +1320,59 @@ public final class ViewEditor {
                 pill.setOnClickListener(v -> {
                     mode = m;
                     rememberedMode = m;
+                    if (m == USE) collapsed = true;
                     rebuildTopBar();
+                    sheet.refresh();
                     invalidate();
                 });
-                topBar.addView(pill);
+                tools.addView(pill);
             }
 
-            topBar.addView(topSep());
-            topBar.addView(topBtn("layers", Local.of("Дерево"), true, () -> sheet.openTreeDialog()));
-            topBar.addView(topBtn("restart", Local.of("Отмена"), canUndo(), () -> {
+            tools.addView(topSep());
+            tools.addView(topBtn("layers", Local.of("Дерево"), true, () -> {
+                collapsed = false;
+                sheet.openTreeDialog();
+            }));
+            tools.addView(topBtn("restart", Local.of("Отмена"), canUndo(), () -> {
                 undo();
                 sheet.refresh();
                 invalidate();
                 rebuildTopBar();
             }));
-            topBar.addView(topBtn("arrow_forward", Local.of("Повтор"), canRedo(), () -> {
+            tools.addView(topBtn("arrow_forward", Local.of("Повтор"), canRedo(), () -> {
                 redo();
                 sheet.refresh();
                 invalidate();
                 rebuildTopBar();
             }));
-            topBar.addView(topBtn("view_compact", Local.of("Сетка"), true, () -> {
+            tools.addView(topBtn("view_compact", Local.of("Сетка"), true, () -> {
                 grid = (grid + 1) % GRIDS.length;
                 Toast.makeText(activity, GRIDS[grid] == 0 ? Local.of("Сетка выкл") : Local.of("Сетка ") + GRIDS[grid], Toast.LENGTH_SHORT).show();
                 invalidate();
             }));
-            topBar.addView(topBtn("check", Local.of("Готово"), true, this::finish));
+            toolsScroll.addView(tools);
+            topBar.addView(toolsScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView donePill = new TextView(activity);
+            donePill.setText(Local.of("Готово"));
+            donePill.setTextSize(12f);
+            donePill.setSingleLine(true);
+            donePill.setTypeface(Typeface.DEFAULT_BOLD);
+            donePill.setTextColor(onColor(accent()));
+            donePill.setPadding(dp(12), dp(6), dp(12), dp(6));
+            GradientDrawable doneBg = new GradientDrawable();
+            doneBg.setColor(accent());
+            doneBg.setCornerRadius(dp(18));
+            donePill.setBackground(doneBg);
+            donePill.setOnClickListener(v -> {
+                save();
+                Toast.makeText(activity, Local.of("Правки сохранены"), Toast.LENGTH_SHORT).show();
+                finish();
+            });
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dLp.leftMargin = dp(6);
+            topBar.addView(donePill, dLp);
             tagEditor(topBar);
         }
 
@@ -1532,6 +1566,7 @@ public final class ViewEditor {
                 area.put(v, v != null && v.getGlobalVisibleRect(size) ? (long) size.width() * size.height() : Long.MAX_VALUE);
             }
             Collections.sort(hits, (m, n) -> Long.compare(area.get(m.get()), area.get(n.get())));
+            if (!hits.isEmpty()) collapsed = false;
             sheet.refresh();
             rebuildTopBar();
             invalidate();

@@ -1,8 +1,8 @@
 {
-  "version": "3.0.0",
-  "title": "Studio Expressive",
-  "url": "https://github.com/dragless27-pixel/ImbaTok/releases/download/v3.0.0/imbatok.apk",
-  "notes": "ImbaTok 3.0 Studio Expressive & Material You redesign: visual Color Wheel themes, optical Liquid Glass shaders, Free Live UI Editor, Profile Banner customization, GitHub Crash Reporting, and adaptive launcher icon fixes.",
-  "notes_ru": "ImbaTok 3.0 Studio Expressive & Material You: полный редизайн студии настроек, визуальный цветовой круг, оптическое Жидкое стекло, Свободный редактор UI, баннер профиля, отправка краш-логов на GitHub и исправление адаптивных иконок.",
-  "notes_uk": "ImbaTok 3.0 Studio Expressive & Material You: повне оновлення студії налаштувань, візуальне колірне коло, оптичне Рідке скло, Вільний редактор UI, банер профілю, надсилання краш-логів у GitHub та виправлення адаптивних іконок."
+  "version": "3.0.1",
+  "title": "Studio Polish",
+  "url": "https://github.com/dragless27-pixel/ImbaTok/releases/download/v3.0.1/imbatok.apk",
+  "notes": "ImbaTok 3.0.1 Studio Polish: fixed custom Like icon persistence during animations, non-blocking Free UI Editor with pinned Save & Exit button, disabled default profile banner, themed Typing Animation screen, rounded app icon previews, and collapsible Design Studio accordions.",
+  "notes_ru": "ImbaTok 3.0.1 Studio Polish: исправлен слетавший кастомный лайк, неблокирующий свободный редактор с постоянной кнопкой «Готово/Сохранить», убран фиолетовый баннер профиля по умолчанию, настройка анимации букв в теме ImbaTok, скруглённые превью иконок и оптимизированная вкладка «Дизайн» с аккордеонами.",
+  "notes_uk": "ImbaTok 3.0.1 Studio Polish: виправлено злітання кастомного лайку, неблокуючий вільний редактор з постійною кнопкою «Готово/Зберегти», прибрано фіолетовий банер профілю за замовчуванням, налаштування анімації тексту в темі ImbaTok, заокруглені прев'ю іконок та оптимізована вкладка «Дизайн»."
 }

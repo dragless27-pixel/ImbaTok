@@ -44,7 +44,7 @@ final class ProfileMd3 {
         try {
             Context c = ImbaTok.context();
             if (c == null) return false;
-            return c.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BANNER_ON, true);
+            return c.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BANNER_ON, false);
         } catch (Throwable ignored) {
             return false;
         }
