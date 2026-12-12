@@ -82,7 +82,9 @@ public final class Launcher {
         try {
             ComponentName wanted = intent == null ? null : intent.getComponent();
             if (wanted == null || !Shots.DEFAULT.equals(wanted.getClassName())) return;
-            int at = indexOf(chosen());
+            String cur = chosen();
+            if (DEFAULT.equals(cur)) return;
+            int at = indexOf(cur);
             if (at < 0 || at >= Shots.COMPONENTS.length) return;
             intent.setComponent(new ComponentName(wanted.getPackageName(), Shots.COMPONENTS[at]));
         } catch (Throwable ignored) { }

@@ -4,9 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * Colours for the Material theme besides the wallpaper's, the same circles as in
- * ImbaTok Gram: the first is the phone's wallpaper, the rest are seeds. A seed gives
- * the theme its neutrals (the ground and the words) and the accent its colour.
+ * Colours for the Material theme besides the wallpaper's: the first is the phone's
+ * wallpaper, the rest are curated seeds. A seed gives the theme its neutrals
+ * (the ground and the words) and the accent its colour.
  *
  * The palettes are drawn in CIELAB: a hue and a chroma, every tone pulled into
  * sRGB by lowering the chroma until it fits.
@@ -15,9 +15,13 @@ final class MaterialSeeds {
 
     private MaterialSeeds() {}
 
-    /** 0 is the wallpaper; the rest are vibrant curated seeds, neon-violet & blue first. */
-    static final int[] SEEDS = {0, 0xFF7C5CFF, 0xFF3B82F6, 0xFFFF4FD8, 0xFF06B6D4, 0xFF10B981, 0xFFFBC02D,
-            0xFFFB8C00, 0xFFE53935, 0xFFD81B60, 0xFF8E24AA, 0xFF6D4C41, 0xFF546E7A};
+    /** 0 is the wallpaper; the rest are 15 vibrant curated seeds. */
+    static final int[] SEEDS = {
+            0, 0xFF7C5CFF, 0xFF3B82F6, 0xFF06B6D4, 0xFF10B981,
+            0xFFF59E0B, 0xFFFF5722, 0xFFE53935, 0xFFFF4FD8,
+            0xFFD81B60, 0xFF8E24AA, 0xFF5C6BC0, 0xFF43A047,
+            0xFFFF8A65, 0xFF8D6E63, 0xFF607D8B
+    };
 
     private static final String KEY = "md3_seed";
 

@@ -16,22 +16,31 @@ final class GlassOptics {
     private boolean surfaceDark;
 
     void draw(Canvas canvas, View view, RectF bounds, float top, float bottom, int colour, float press) {
+        drawCustom(canvas, view, bounds, top, bottom, colour, press,
+                Design.glassBlur(), Design.glassRefraction(), Design.glassDispersion(), Design.glassSpecular());
+    }
+
+    void drawCustom(Canvas canvas, View view, RectF bounds, float top, float bottom, int colour, float press,
+                    float customBlur, float customRefract, float customDispersion, float customSpecular) {
         float density = view.getResources().getDisplayMetrics().density;
-        // Detect brightness from the actual underlying surface color, not a stale global theme flag.
+        boolean hasExplicitAlpha = Color.alpha(colour) > 0 && Color.alpha(colour) < 255;
         boolean dark = NavBar.bright(colour | 0xFF000000) < 0.5f;
-        if (Color.alpha(colour) < 255) {
-            if (surfaceColour == null || surfaceDark != dark) { surfaceColour = Skin.remembered(view.getContext()).card; surfaceDark = dark; }
-            float alpha = Color.alpha(colour) / 255f;
-            colour = Color.rgb(Math.round(Color.red(colour)*alpha+Color.red(surfaceColour)*(1-alpha)),
-                    Math.round(Color.green(colour)*alpha+Color.green(surfaceColour)*(1-alpha)),
-                    Math.round(Color.blue(colour)*alpha+Color.blue(surfaceColour)*(1-alpha)));
-            dark = NavBar.bright(colour | 0xFF000000) < 0.5f;
+        if (Color.alpha(colour) == 0 || Color.alpha(colour) < 255) {
+            int ref = Skin.remembered(view.getContext()).card;
+            if (Color.alpha(colour) == 0) {
+                colour = ref;
+                dark = NavBar.bright(colour | 0xFF000000) < 0.5f;
+            }
         }
         int save = canvas.save();
-        canvas.translate(bounds.left,bounds.top);
-        local.set(0,0,bounds.width(),bounds.height());
-        top=Math.min(top,local.height()/2f); bottom=Math.min(bottom,local.height()/2f);
-        if(Design.fluent()){top=Math.min(top,density*Design.style().card);bottom=Math.min(bottom,density*Design.style().card);}
+        canvas.translate(bounds.left, bounds.top);
+        local.set(0, 0, bounds.width(), bounds.height());
+        top = Math.min(top, local.height() / 2f);
+        bottom = Math.min(bottom, local.height() / 2f);
+        if (Design.fluent()) {
+            top = Math.min(top, density * Design.style().card);
+            bottom = Math.min(bottom, density * Design.style().card);
+        }
         long now = android.os.SystemClock.uptimeMillis();
         if (now - probedAt > 500L && LiveGlass.available()) {
             probedAt = now;
@@ -44,14 +53,21 @@ final class GlassOptics {
         if (worth && LiveGlass.available() && canvas.isHardwareAccelerated() && !failed) {
             try {
                 if (live == null) live = new LiveGlass();
-                int baseTint = Design.fluent()
-                        ? (dark ? 0xFF161822 : 0xFFF3F6FC)
-                        : (dark ? 0xFF141826 : 0xFFF6F9FF);
-                int tintAlpha = Design.fluent() ? 0x8C000000 : (dark ? 0x42000000 : 0x52000000);
-                int tint = (baseTint & 0xffffff) | tintAlpha;
+                int tint;
+                if (hasExplicitAlpha) {
+                    tint = colour;
+                } else {
+                    int baseTint = Design.fluent()
+                            ? (dark ? 0xFF141722 : 0xFFF4F7FC)
+                            : (dark ? 0xFF131722 : 0xFFF7FAFF);
+                    int tintAlpha = Design.fluent()
+                            ? 0x86000000
+                            : Math.round(255f * Math.max(0.06f, Math.min(0.65f, Design.glassTint() * (dark ? 1.0f : 1.55f)))) << 24;
+                    tint = (baseTint & 0xffffff) | tintAlpha;
+                }
                 if (live.draw(canvas, view, bounds.left, bounds.top, local.width(), local.height(), top, bottom,
-                        tint, !Design.fluent())) {
-                    rim(canvas, top, density, press, dark);
+                        tint, !Design.fluent(), customBlur, customRefract, customDispersion, customSpecular)) {
+                    rim(canvas, top, density, press, dark, customSpecular);
                     veil(canvas, view, top, bottom, density, colour);
                     canvas.restoreToCount(save);
                     return;
@@ -62,14 +78,21 @@ final class GlassOptics {
                 android.util.Log.e("ImbaTokGlass", "Live glass could not be rendered", error);
             }
         }
-        // Multi-layered refractive glass fallback (sheen gradient + chromatic hint, never muddy grey)
-        int topC = dark ? (Design.fluent() ? 0xD41B1E28 : 0xB821283B) : (Design.fluent() ? 0xE6F7F9FF : 0xD8FFFFFF);
-        int botC = dark ? (Design.fluent() ? 0xDD11131A : 0xAC141824) : (Design.fluent() ? 0xDDE6ECF8 : 0xCCEAF0FD);
+        // Multi-layered crystal fallback for API 23-30 or non-backdrop views
+        int topC = hasExplicitAlpha ? colour : (dark ? (Design.fluent() ? 0xCC181C28 : 0x7A1E2434) : (Design.fluent() ? 0xE2F7F9FF : 0xB8FFFFFF));
+        int botC = hasExplicitAlpha ? colour : (dark ? (Design.fluent() ? 0xD610131C : 0x5E121622) : (Design.fluent() ? 0xD4E8EEF9 : 0x9AEFF4FD));
         paint.setShader(new LinearGradient(0, 0, local.width(), local.height(), topC, botC, Shader.TileMode.CLAMP));
         paint.setStyle(Paint.Style.FILL);
         canvas.drawRoundRect(local, top, top, paint);
         paint.setShader(null);
-        rim(canvas, top, density, press, dark);
+        // Inner top sheen highlight for crystal depth
+        if (!Design.fluent() && local.height() > 14f * density) {
+            paint.setShader(new LinearGradient(0, 0, 0, Math.min(local.height() * 0.45f, 24f * density),
+                    dark ? 0x1EFFFFFF : 0x55FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(local, top, top, paint);
+            paint.setShader(null);
+        }
+        rim(canvas, top, density, press, dark, customSpecular);
         veil(canvas, view, top, bottom, density, colour);
         canvas.restoreToCount(save);
     }
@@ -84,35 +107,39 @@ final class GlassOptics {
         return NavBar.bright(bgColour) >= 0.52f ? 0xFF121318 : 0xFFF8F9FC;
     }
 
-    /** Multi-layered specular bevel rim (1.5dp top-left bright sheen + chromatic glow + bottom-right shadow). */
-    private void rim(Canvas canvas, float radius, float density, float press, boolean dark) {
+    /** Multi-layered crystal specular bevel rim (neutral crisp highlight + opposing internal reflection, zero lavender haze). */
+    private void rim(Canvas canvas, float radius, float density, float press, boolean dark, float specMul) {
+        if (specMul <= 0.01f) return;
         float w = local.width(), h = local.height();
-        // 1) Soft bottom-right drop edge for lens depth
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(1.2f, density * 1.4f));
+        paint.setStrokeWidth(Math.max(1f, density * 1.15f));
         int[] shadowGrad = dark
-                ? new int[]{0x00000000, 0x22000000, 0x48000000}
-                : new int[]{0x00000000, 0x10000000, 0x24000000};
+                ? new int[]{0x00000000, 0x1A000000, 0x3A000000}
+                : new int[]{0x00000000, 0x0C000000, 0x1E000000};
         paint.setShader(new LinearGradient(0, 0, w, h, shadowGrad, null, Shader.TileMode.CLAMP));
-        local.inset(density * 0.6f, density * 0.6f);
+        local.inset(density * 0.5f, density * 0.5f);
         float sr = Math.min(radius, local.height() / 2f);
         canvas.drawRoundRect(local, sr, sr, paint);
-        local.inset(-density * 0.6f, -density * 0.6f);
+        local.inset(-density * 0.5f, -density * 0.5f);
 
-        // 2) Subtle chromatic glow & 1.5dp top-left specular highlight
-        paint.setStrokeWidth(Math.max(1.2f, density * 1.5f));
+        int hiA = Math.min(255, Math.round((dark ? 205 : 246) * specMul));
+        int midA = Math.min(255, Math.round((dark ? 24 : 36) * specMul));
+        int oppA = Math.min(255, Math.round((dark ? 96 : 44) * specMul));
+        paint.setStrokeWidth(Math.max(1f, density * 1.25f));
         int[] grad = Design.fluent()
-                ? (dark ? new int[]{0x58FFFFFF, 0x16FFFFFF, 0x3894B8FF} : new int[]{0xCCFFFFFF, 0x24FFFFFF, 0x447C9EFF})
-                : (dark ? new int[]{0xEBFFFFFF, 0x34FFFFFF, 0x847C9EFF} : new int[]{0xFFFFFFFF, 0x48FFFFFF, 0x7A90B6FF});
+                ? (dark ? new int[]{(hiA / 2 << 24) | 0xFFFFFF, (midA << 24) | 0xFFFFFF, (oppA / 2 << 24) | 0xFFFFFF}
+                        : new int[]{(hiA << 24) | 0xFFFFFF, (midA << 24) | 0xFFFFFF, (oppA << 24) | 0x000000})
+                : (dark ? new int[]{(hiA << 24) | 0xFFFFFF, (midA << 24) | 0xFFFFFF, (oppA << 24) | 0xFFFFFF}
+                        : new int[]{(hiA << 24) | 0xFFFFFF, (midA << 24) | 0xFFFFFF, (oppA << 24) | 0x000000});
         paint.setShader(new LinearGradient(0, 0, w, h, grad, null, Shader.TileMode.CLAMP));
-        local.inset(density * 0.55f, density * 0.55f);
+        local.inset(density * 0.5f, density * 0.5f);
         float r = Math.min(radius, local.height() / 2f);
         canvas.drawRoundRect(local, r, r, paint);
-        local.inset(-density * 0.55f, -density * 0.55f);
+        local.inset(-density * 0.5f, -density * 0.5f);
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         if (press > 0f) {
-            paint.setColor(Color.argb(Math.round(press * 28), dark ? 255 : 0, dark ? 255 : 0, dark ? 255 : 0));
+            paint.setColor(Color.argb(Math.round(press * 26), dark ? 255 : 0, dark ? 255 : 0, dark ? 255 : 0));
             canvas.drawRoundRect(local, radius, radius, paint);
         }
     }
@@ -158,13 +185,13 @@ final class GlassOptics {
      * the tab bar) and lays it only under the big ones, the cards and sheets with text.
      */
     private void veil(Canvas canvas, View view, float top, float bottom, float density, int surface) {
+        // Only Spatial Dark (Acrylic) applies an opaque tinted veil; Liquid Glass stays crystal-clear
+        if (!Design.fluent()) return;
         float w = local.width(), h = local.height();
         boolean big = h >= density * 120 && w >= view.getResources().getDisplayMetrics().widthPixels * .55f;
-        if (!Design.fluent() && !big) return;
         int page = Design.pageColour(view.getContext());
-        // the surface's own colour knows which theme it is in; a remembered page may not
         if ((NavBar.bright(page) < .5f) != (NavBar.bright(surface | 0xFF000000) < .5f)) page = surface;
-        float amount = Design.fluent() ? (big ? .76f : .66f) : .5f;
+        float amount = big ? .74f : .64f;
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor((page & 0xffffff) | (Math.round(amount * 255f) << 24));

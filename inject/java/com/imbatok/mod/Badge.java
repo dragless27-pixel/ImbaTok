@@ -549,7 +549,7 @@ public final class Badge {
         }
     }
 
-    // setTag(int, ...) wants a key that looks like a resource id: "Marg" + 1
+    // setTag(int, ...) wants a resource-like key id
     private static final int LISTENING = 0x4D617268;
 
     private static final class Touch implements View.OnTouchListener {

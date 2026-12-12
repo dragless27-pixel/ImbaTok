@@ -11,19 +11,44 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 STUBS = dict(HEAD_STUBS)
 STUBS.update({
     'android/R.java': 'package android;public class R{public static class id{public static int mask=99;}}',
+    'android/view/Window.java': 'package android.view;public class Window{public View getDecorView(){return null;}}',
+    'android/app/Activity.java': 'package android.app;public class Activity extends android.content.Context{public android.view.Window getWindow(){return new android.view.Window();}}',
+    'android/net/Uri.java': 'package android.net;public class Uri{}',
+    'android/content/SharedPreferences.java': '''package android.content;public interface SharedPreferences{
+ interface Editor{Editor putBoolean(String k,boolean v);Editor putInt(String k,int v);void apply();}
+ boolean getBoolean(String k,boolean d);int getInt(String k,int d);Editor edit();
+}''',
+    'android/content/ContentResolver.java': 'package android.content;public class ContentResolver{public java.io.InputStream openInputStream(android.net.Uri u){return null;}}',
     'android/os/Build.java': 'package android.os;public class Build{public static class VERSION{public static int SDK_INT=35;}}',
     'android/os/SystemClock.java': 'package android.os;public class SystemClock{public static long uptimeMillis(){return 1000;}}',
     'android/util/Log.java': 'package android.util;public class Log{public static int e(String a,String b,Throwable t){throw new AssertionError(t);}}',
     'android/content/res/ColorStateList.java': 'package android.content.res;public class ColorStateList{int colour;public ColorStateList(int c){colour=c;}public int getDefaultColor(){return colour;}}',
     'android/content/Context.java': '''package android.content;public class Context{
+ public static final int MODE_PRIVATE=0;
  public android.content.res.Resources getResources(){return new android.content.res.Resources();}
  public String getPackageName(){return "test";}public void startActivity(Intent i){}
+ public SharedPreferences getSharedPreferences(String n,int m){return new SharedPreferences(){
+  public boolean getBoolean(String k,boolean d){return d;}public int getInt(String k,int d){return d;}
+  public Editor edit(){return new Editor(){public Editor putBoolean(String k,boolean v){return this;}
+   public Editor putInt(String k,int v){return this;}public void apply(){}};}
+ };}
+ public java.io.File getFilesDir(){return new java.io.File(System.getProperty("java.io.tmpdir"));}
+ public ContentResolver getContentResolver(){return new ContentResolver();}
 }''',
     'android/content/Intent.java': '''package android.content;public class Intent{
  public static String ACTION_SEND="send",EXTRA_TEXT="text";public static int FLAG_ACTIVITY_NEW_TASK=1;
  public Intent(String s){}public Intent setType(String s){return this;}public Intent putExtra(String a,String b){return this;}
  public static Intent createChooser(Intent i,String s){return i;}public Intent addFlags(int n){return this;}
 }''',
+    'android/graphics/Bitmap.java': '''package android.graphics;public class Bitmap{
+ public enum CompressFormat{JPEG,PNG}
+ public int getWidth(){return 100;}public int getHeight(){return 100;}
+ public static Bitmap createScaledBitmap(Bitmap s,int w,int h,boolean f){return s;}
+ public boolean compress(CompressFormat f,int q,java.io.OutputStream o){return true;}
+ public void recycle(){}
+}''',
+    'android/graphics/BitmapFactory.java': 'package android.graphics;public class BitmapFactory{public static Bitmap decodeStream(java.io.InputStream i){return null;}public static Bitmap decodeFile(String p){return null;}}',
+    'android/graphics/Outline.java': 'package android.graphics;public class Outline{public void setRoundRect(int l,int t,int r,int b,float rad){}}',
     'android/graphics/Typeface.java': 'package android.graphics;public class Typeface{public static int NORMAL=0;public static Typeface create(String s,int n){return new Typeface();}}',
     'android/graphics/PorterDuff.java': 'package android.graphics;public class PorterDuff{public enum Mode{SRC_IN}}',
     'android/graphics/drawable/Drawable.java': '''package android.graphics.drawable;public class Drawable{
@@ -31,7 +56,9 @@ STUBS.update({
  public ConstantState getConstantState(){return new ConstantState();}public Drawable mutate(){return this;}
 }''',
     'android/graphics/drawable/GradientDrawable.java': '''package android.graphics.drawable;public class GradientDrawable extends Drawable{
- public int fill;public void setColor(int c){fill=c;}public void setCornerRadius(float r){}public void setCornerRadii(float[] r){}
+ public enum Orientation{TL_BR,TOP_BOTTOM,LEFT_RIGHT}
+ public int fill;public GradientDrawable(){}public GradientDrawable(Orientation o,int[] c){}
+ public void setColor(int c){fill=c;}public void setCornerRadius(float r){}public void setCornerRadii(float[] r){}
  public android.content.res.ColorStateList getColor(){return new android.content.res.ColorStateList(fill);}
 }''',
     'android/graphics/drawable/LayerDrawable.java': '''package android.graphics.drawable;public class LayerDrawable extends Drawable{
@@ -44,6 +71,7 @@ STUBS.update({
     'android/view/MotionEvent.java': '''package android.view;public class MotionEvent{public static int ACTION_DOWN=0,ACTION_UP=1;
  public static MotionEvent obtain(long a,long b,int c,float x,float y,int d){return new MotionEvent();}public void recycle(){}
 }''',
+    'android/view/ViewOutlineProvider.java': 'package android.view;public abstract class ViewOutlineProvider{public abstract void getOutline(View v,android.graphics.Outline o);}',
     'android/view/View.java': '''package android.view;public class View{
  public static final int VISIBLE=0,GONE=8,NO_ID=-1;public int detaches;
  private final android.content.Context context;public ViewGroup parent;private int id=-1,visibility=0;
@@ -66,6 +94,7 @@ STUBS.update({
  public boolean dispatchTouchEvent(MotionEvent e){return true;}
  public android.graphics.drawable.Drawable getBackground(){return background;}public void setBackground(android.graphics.drawable.Drawable b){background=b;}
  public void setClipToOutline(boolean b){clip=b;}public boolean getClipToOutline(){return clip;}
+ public void setOutlineProvider(ViewOutlineProvider p){}
  public void setPadding(int a,int c,int d,int e){l=a;t=c;r=d;b=e;}
  public int getPaddingLeft(){return l;}public int getPaddingRight(){return r;}public int getPaddingTop(){return t;}public int getPaddingBottom(){return b;}
  public void setContentDescription(CharSequence s){description=s;}public CharSequence getContentDescription(){return description;}
@@ -109,10 +138,13 @@ STUBS.update({
  public int getGravity(){return gravity;}public void setGravity(int n){gravity=n;}public int getMaxLines(){return max;}public void setMaxLines(int n){max=n;}
 }''',
     'android/widget/ImageView.java': '''package android.widget;public class ImageView extends android.view.View{
- public enum ScaleType{FIT_CENTER}private android.graphics.drawable.Drawable image;
+ public enum ScaleType{FIT_CENTER,CENTER_CROP}private android.graphics.drawable.Drawable image;
  public ImageView(android.content.Context c){super(c);}public void setImageDrawable(android.graphics.drawable.Drawable d){image=d;}
+ public void setImageBitmap(android.graphics.Bitmap b){}
  public android.graphics.drawable.Drawable getDrawable(){return image;}public void setScaleType(ScaleType s){}public void setColorFilter(int c,android.graphics.PorterDuff.Mode m){}
 }''',
+    'com/imbatok/mod/ImbaTok.java': 'package com.imbatok.mod;class ImbaTok{static final String PREFS="imbatok";static android.content.Context context(){return null;}}',
+    'com/imbatok/mod/Design.java': 'package com.imbatok.mod;class Design{static boolean isMaterialYou(){return false;}}',
     'com/imbatok/mod/Md3.java': '''package com.imbatok.mod;class Md3{static int page=0xfff2edf7;
  static int behind(android.view.View v){return page;}static int ink(int fill){return NavBar.bright(fill)<.5f?-1:0xff161823;}}
 ''',

@@ -28,31 +28,49 @@ import java.util.WeakHashMap;
  */
 final class LiveGlass {
 
-    /** Refractive Liquid Glass shader: rounded bevel with dispersion, refraction and specular edge. */
+    /** Optical iOS 26 Liquid Glass shader: gravitational bevel refraction, chromatic dispersion, vibrancy, dual specular lobes & interactive touch light. */
     private static final String SHADER = "uniform shader img;\n"
             + "uniform float2 resolution;uniform float2 center;uniform float2 size;uniform float4 radius;\n"
             + "uniform float thickness;uniform float refract_index;uniform float refract_intensity;\n"
+            + "uniform float dispersion;uniform float spec_strength;uniform float2 touch_pos;uniform float touch_amp;\n"
             + "uniform float4 foreground_color_premultiplied;\n"
             + "half sdfRect(half2 p, half4 r){r.xy=(p.x>0.0)?r.xy:r.zw;r.x=(p.y>0.0)?r.x:r.y;"
             + "half2 q=abs(p)-size+r.x;return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r.x;}\n"
             + "half4 srcOver(half4 src,half4 dst){half3 o=(src.rgb+dst.rgb*(1.0-src.a));"
             + "float a=src.a+(1.0-src.a)*dst.a;return half4(o,a);}\n"
             + "half4 main(in float2 fragCoord){half2 p=fragCoord-center;half sd=sdfRect(p,radius);half2 uv=fragCoord;"
-            + "half2 disp=half2(0.0,0.0);half spec=0.0;"
+            + "half2 disp=half2(0.0,0.0);half spec=0.0;half slope=0.0;"
             + "if(sd<0.0){half sdX=sdfRect(p+half2(1.0,0.0),radius);half sdY=sdfRect(p+half2(0.0,1.0),radius);"
-            + "half n_cos=max(thickness+sd,0.0)/thickness;half n_cos2=n_cos*n_cos;half n_sin=sqrt(1.0-n_cos2);"
-            + "half3 normal=normalize(half3((sdX-sd)*n_cos,(sdY-sd)*n_cos,n_sin));"
+            + "half2 n2=half2(sdX-sd,sdY-sd);half nL=length(n2);if(nL>0.0001)n2/=nL;else n2=half2(0.0,-1.0);"
+            + "half t=clamp(-sd/max(thickness,1.0),0.0,1.0);"
+            + "half gB=0.04;slope=(pow(1.0+4.0*t,-2.0)-gB)/(1.0-gB);"
+            + "half n_cos=max(thickness+sd,0.0)/thickness;half n_sin=sqrt(max(0.0,1.0-n_cos*n_cos));"
+            + "half3 normal=normalize(half3(n2.x*n_cos,n2.y*n_cos,n_sin));"
             + "half3 refract_vec=refract(half3(0.0,0.0,-1.0),normal,1.0/refract_index);"
-            + "half h=sd<-thickness?thickness:sqrt(sd*(-2.0*thickness-sd));"
-            + "half refract_length=(h+8.0*thickness)/-refract_vec.z;"
-            + "disp=refract_vec.xy*refract_length*refract_intensity;"
+            + "half h=sd<-thickness?thickness:sqrt(max(0.0,sd*(-2.0*thickness-sd)));"
+            + "half refract_length=(h+7.5*thickness)/max(0.1,-refract_vec.z);"
+            + "disp=refract_vec.xy*refract_length*refract_intensity*(0.55+0.45*slope);"
+            + "if(touch_amp>0.001){half2 tp=half2(fragCoord-touch_pos);half tr=length(tp);"
+            + "half sig=max(max(size.x,size.y),1.0)*0.48;half bump=touch_amp*exp(-(tr*tr)/(sig*sig));"
+            + "if(tr>1.0)disp-=(tp/tr)*(bump*refract_intensity*14.0);}"
             + "uv+=disp;"
-            + "half bevelBand=smoothstep(-thickness,0.0,sd);"
-            + "spec=bevelBand*max(0.0,-dot(normal.xy,half2(0.7071,0.7071)))*0.18;}"
+            + "half facing=dot(n2,half2(0.7071,0.7071));"
+            + "half lobeF=pow(max(facing,0.0),4.0);half lobeB=pow(max(-facing,0.0),4.0);"
+            + "half hair=clamp(1.0-abs(sd+1.0)/1.8,0.0,1.0);"
+            + "half glow=smoothstep(-thickness*0.85,0.0,sd)*0.22;"
+            + "spec=(hair*0.42*(lobeF+lobeB*0.85)+glow*lobeF)*spec_strength;}"
             + "half4 base=img.eval(uv);"
-            + "half rC=img.eval(uv+disp*0.08).r;half bC=img.eval(uv-disp*0.08).b;"
-            + "half4 refracted=half4(mix(base.r,rC,0.55),base.g,mix(base.b,bC,0.55),base.a);"
+            + "half ca=dispersion*max(0.35,slope)*2.2;"
+            + "half rC=img.eval(uv+disp*ca).r;half bC=img.eval(uv-disp*ca).b;"
+            + "half3 col=half3(mix(base.r,rC,0.75),base.g,mix(base.b,bC,0.75));"
+            + "half lum=dot(col,half3(0.2126,0.7152,0.0722));"
+            + "half satNow=max(col.r,max(col.g,col.b))-min(col.r,min(col.g,col.b));"
+            + "half room=1.0-smoothstep(0.2,0.85,satNow);half hl=1.0-smoothstep(0.75,0.98,lum);"
+            + "col=clamp(mix(half3(lum),col,1.0+0.26*mix(0.3,1.0,room*hl)),half3(0.0),half3(1.0));"
+            + "half4 refracted=half4(col,base.a);"
             + "half4 tinted=srcOver(half4(foreground_color_premultiplied),refracted);"
+            + "if(touch_amp>0.001){half td=length(half2(fragCoord-touch_pos));"
+            + "half spot=touch_amp*exp(-(td*td)/max(1.0,size.x*size.y*0.18))*0.14;tinted.rgb+=half3(spot);}"
             + "return half4(min(half3(1.0),tinted.rgb+half3(spec)),tinted.a);}\n";
 
     static boolean available() {
@@ -73,22 +91,29 @@ final class LiveGlass {
     private final int[] at = new int[2];
     private Object lens;
     private float blurNow = -1;
-    private float lastW, lastH, lastTop, lastBottom, lastThick;
+    private float lastW, lastH, lastTop, lastBottom, lastThick, lastRefract, lastDisp, lastSpec, lastTx, lastTy, lastTamp;
     private int lastTint;
+
+    boolean draw(Canvas canvas, View view, float left, float top, float w, float h,
+                 float rTop, float rBottom, int tint, boolean bend) {
+        return draw(canvas, view, left, top, w, h, rTop, rBottom, tint, bend,
+                Design.glassBlur(), Design.glassRefraction(), Design.glassDispersion(), Design.glassSpecular());
+    }
 
     /**
      * Draws the glass of `view` into `canvas`, whose origin is the glass's top left corner,
-     * `w` by `h`, at `left`,`top` inside the view. False when it cannot be done here.
+     * `w` by `h`, at `left`,`top` inside the view, with custom optical parameters.
      */
     boolean draw(Canvas canvas, View view, float left, float top, float w, float h,
-                 float rTop, float rBottom, int tint, boolean bend) {
+                 float rTop, float rBottom, int tint, boolean bend,
+                 float customBlur, float customRefract, float customDispersion, float customSpecular) {
         if (!canvas.isHardwareAccelerated() || w < 1 || h < 1) return false;
         View root = view.getRootView();
         if (root == null || root == view) return false;
         watch(root, view);
         float density = view.getResources().getDisplayMetrics().density;
         boolean fastScrollOpt = PerformanceMode.isUltraOpt() && isFastScrolling(view) && source.hasDisplayList();
-        float blur = Math.max(2f, Design.style().blur * (fastScrollOpt ? 0.9f : 2.2f)) * density;
+        float blur = Math.max(1.5f, customBlur * (fastScrollOpt ? 0.7f : 1.18f)) * density;
         int margin = Math.round(blur * 2f + 16f * density);
         int sw = Math.round(w) + 2 * margin, sh = Math.round(h) + 2 * margin;
 
@@ -116,7 +141,11 @@ final class LiveGlass {
                 return true;
             }
         } else if (stale) record(root, view, sw, sh, margin, gx, gy, generation, now);
-        drawGlass(canvas, w, h, rTop, rBottom, tint, bend, margin, density, blur);
+        float tx = w * (0.5f + GlassOptics.viewTouchX * 0.5f);
+        float ty = h * (0.5f + GlassOptics.viewTouchY * 0.5f);
+        float tamp = (Design.glassTouchGlow() && view.isPressed()) ? 1f : 0f;
+        drawGlass(canvas, w, h, rTop, rBottom, tint, bend, margin, density, blur,
+                customRefract, customDispersion, customSpecular, tx, ty, tamp);
         return true;
     }
 
@@ -183,7 +212,9 @@ final class LiveGlass {
     }
 
     private void drawGlass(Canvas canvas, float w, float h, float rTop, float rBottom, int tint, boolean bend,
-                           int margin, float density, float blur) {
+                           int margin, float density, float blur,
+                           float customRefract, float customDispersion, float customSpecular,
+                           float touchX, float touchY, float touchAmp) {
         for (VideoCopy copy : videosHeld) copy.want();
         if (blur != blurNow) {
             blurNow = blur;
@@ -196,14 +227,20 @@ final class LiveGlass {
         outline.setRoundRect(0, 0, iw, ih, radius);
         fill.setOutline(outline);
         fill.setClipToOutline(true);
-        float thick = Math.max(1f, Math.min(11f * density, Math.min(w, h) / 5f));
+        float thick = Math.max(2f, Math.min(13f * density, Math.min(w, h) / 4.2f));
+        float refractIntensity = 0.85f * customRefract;
         if (bend && android.os.Build.VERSION.SDK_INT >= 33) {
             Lens shaded = lens instanceof Lens ? (Lens) lens : null;
             if (shaded == null) { shaded = new Lens(); lens = shaded; }
-            if (w != lastW || h != lastH || rTop != lastTop || rBottom != lastBottom || thick != lastThick || tint != lastTint) {
+            if (w != lastW || h != lastH || rTop != lastTop || rBottom != lastBottom || thick != lastThick
+                    || tint != lastTint || refractIntensity != lastRefract || customDispersion != lastDisp
+                    || customSpecular != lastSpec || touchX != lastTx || touchY != lastTy || touchAmp != lastTamp) {
                 lastW = w; lastH = h; lastTop = rTop; lastBottom = rBottom; lastThick = thick; lastTint = tint;
+                lastRefract = refractIntensity; lastDisp = customDispersion; lastSpec = customSpecular;
+                lastTx = touchX; lastTy = touchY; lastTamp = touchAmp;
                 float rt = Math.min(rTop, h / 2f), rb = Math.min(rBottom, h / 2f);
-                fill.setRenderEffect(shaded.effect(w, h, rt, rb, thick, 0.75f, 1.5f, tint));
+                fill.setRenderEffect(shaded.effect(w, h, rt, rb, thick, refractIntensity, 1.52f,
+                        customDispersion, customSpecular, touchX, touchY, touchAmp, tint));
             }
         } else {
             fill.setRenderEffect(null);
@@ -295,7 +332,8 @@ final class LiveGlass {
     private static final class Lens {
         private final RuntimeShader shader = new RuntimeShader(SHADER);
 
-        RenderEffect effect(float w, float h, float rTop, float rBottom, float thick, float intensity, float index, int tint) {
+        RenderEffect effect(float w, float h, float rTop, float rBottom, float thick, float intensity, float index,
+                            float dispersion, float specStrength, float touchX, float touchY, float touchAmp, int tint) {
             float a = Color.alpha(tint) / 255f;
             shader.setFloatUniform("resolution", w, h);
             shader.setFloatUniform("center", w / 2f, h / 2f);
@@ -305,6 +343,10 @@ final class LiveGlass {
             shader.setFloatUniform("thickness", thick);
             shader.setFloatUniform("refract_intensity", intensity);
             shader.setFloatUniform("refract_index", index);
+            shader.setFloatUniform("dispersion", dispersion);
+            shader.setFloatUniform("spec_strength", specStrength);
+            shader.setFloatUniform("touch_pos", touchX, touchY);
+            shader.setFloatUniform("touch_amp", touchAmp);
             shader.setFloatUniform("foreground_color_premultiplied",
                     Color.red(tint) / 255f * a, Color.green(tint) / 255f * a, Color.blue(tint) / 255f * a, a);
             return RenderEffect.createRuntimeShaderEffect(shader, "img");
@@ -544,6 +586,7 @@ final class LiveGlass {
     static boolean worthIt(View view, float left, float top, float w, float h) {
         View root = view.getRootView();
         if (root == null) return false;
+        if (GlassBackdrop.isGlassPage(root)) return true;
         View host = activityDecor(view);
         if (host != null && host != root) return true;
         Media media = mediaOf(root);

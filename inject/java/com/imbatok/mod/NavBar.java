@@ -54,6 +54,9 @@ final class NavBar {
     static final String KEY = "nav_capsule";
     /** Whether the bar stays in sight, dimmed like the rest, while the screen saver is on. */
     static final String KEY_KEEP = "nav_keep_dimmed";
+    static final String KEY_STYLE = "nav_style";   // 0 = floating pill, 1 = docked full-width bar
+    static final String KEY_LABELS = "nav_labels"; // 0 = active only, 1 = always, 2 = icons only
+    static final String KEY_HEIGHT = "nav_height"; // 0 = compact, 1 = normal, 2 = tall
     /** How long a touch where the bar was brings it back for. */
     private static final long PEEK = 5000L;
 
@@ -65,6 +68,45 @@ final class NavBar {
     static void setKept(boolean kept) {
         SharedPreferences prefs = prefs();
         if (prefs != null) prefs.edit().putBoolean(KEY_KEEP, kept).apply();
+    }
+
+    static int navStyle() {
+        SharedPreferences prefs = prefs();
+        return prefs == null ? 0 : Math.max(0, Math.min(1, prefs.getInt(KEY_STYLE, 0)));
+    }
+
+    static void setNavStyle(int v) {
+        SharedPreferences prefs = prefs();
+        if (prefs != null) prefs.edit().putInt(KEY_STYLE, Math.max(0, Math.min(1, v))).apply();
+        invalidateAllBars();
+    }
+
+    static int navLabels() {
+        SharedPreferences prefs = prefs();
+        return prefs == null ? 0 : Math.max(0, Math.min(2, prefs.getInt(KEY_LABELS, 0)));
+    }
+
+    static void setNavLabels(int v) {
+        SharedPreferences prefs = prefs();
+        if (prefs != null) prefs.edit().putInt(KEY_LABELS, Math.max(0, Math.min(2, v))).apply();
+        invalidateAllBars();
+    }
+
+    static int navHeight() {
+        SharedPreferences prefs = prefs();
+        return prefs == null ? 1 : Math.max(0, Math.min(2, prefs.getInt(KEY_HEIGHT, 1)));
+    }
+
+    static void setNavHeight(int v) {
+        SharedPreferences prefs = prefs();
+        if (prefs != null) prefs.edit().putInt(KEY_HEIGHT, Math.max(0, Math.min(2, v))).apply();
+        invalidateAllBars();
+    }
+
+    private static void invalidateAllBars() {
+        for (View bar : BARS.keySet().toArray(new View[0])) {
+            if (bar != null && bar.isAttachedToWindow()) bar.invalidate();
+        }
     }
 
     private static final int HOME = 0, FRIENDS = 1, CREATE = 2, INBOX = 3, PROFILE = 4, OTHER = 5;
@@ -112,11 +154,11 @@ final class NavBar {
     private static final Path[][] DRAWN = new Path[OUTLINES.length][2];
 
     /** How long a tab takes to open, in milliseconds. */
-    private static final long OPENING = 350L;
+    private static final long OPENING = 320L;
     /** How often the colour under the bar is looked at again. */
     private static final long LOOK_AGAIN = 400L;
-    private static final int TRIES = 20;
-    private static final long BETWEEN = 600L;
+    private static final int TRIES = 24;
+    private static final long[] RETRY_DELAYS = {30L, 60L, 100L, 160L, 240L, 350L, 500L};
 
     // -------------------------------------------------------------- the switch
 
@@ -202,10 +244,29 @@ final class NavBar {
         return true;
     };
 
-    /** A screen came up. The bar is put together after it, so it is looked for more than once. */
+    private static final int LAYOUT_WATCH = 0x4D41634F;
+
+    /** A screen came up. The bar is put together after it, so it is looked for immediately and on first layout. */
     static void attach(Activity activity) {
         try {
-            if (isEnabled()) look(activity.getWindow().getDecorView(), 0);
+            if (!isEnabled()) return;
+            final View decor = activity.getWindow().getDecorView();
+            look(decor, 0);
+            if (decor != null && decor.getTag(LAYOUT_WATCH) == null) {
+                decor.setTag(LAYOUT_WATCH, Boolean.TRUE);
+                decor.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        if (!isEnabled()) return;
+                        ViewGroup existing = find(decor, decor, 0);
+                        if (existing != null) {
+                            look(decor, TRIES);
+                            ViewTreeObserver vto = decor.getViewTreeObserver();
+                            if (vto.isAlive()) vto.removeOnGlobalLayoutListener(this);
+                            decor.setTag(LAYOUT_WATCH, null);
+                        }
+                    }
+                });
+            }
         } catch (Throwable error) {
             Diary.detail("nav bar: " + error);
         }
@@ -216,8 +277,11 @@ final class NavBar {
             ViewGroup bar = find(root, root, 0);
             if (bar != null) {
                 if (capsuleOf(bar) == null) {
-                    bar.setTag(CAPSULE, new Capsule(bar.getResources().getDisplayMetrics().density));
+                    Capsule cap = new Capsule(bar.getResources().getDisplayMetrics().density);
+                    bar.setTag(CAPSULE, cap);
                     BARS.put(bar, Boolean.TRUE);
+                    // Apply immediately on attach so the stock bar never flashes on cold start
+                    cap.settle(bar);
                     Diary.detail("nav bar: " + bar.getChildCount() + " tabs");
                 }
                 screen = new WeakReference<View>(root);
@@ -229,10 +293,8 @@ final class NavBar {
                 }
                 bar.invalidate();
             } else if (attempt < TRIES) {
-                // No asking whether the window is up: on a cold start it is not
-                // yet when the screen says it has come, and a wait posted to a
-                // view is kept until it is.
-                root.postDelayed(() -> look(root, attempt + 1), BETWEEN);
+                long wait = RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length - 1)];
+                root.postDelayed(() -> look(root, attempt + 1), wait);
             }
         } catch (Throwable error) {
             Diary.detail("nav bar: " + error);
@@ -431,7 +493,7 @@ final class NavBar {
         private final PathInterpolator ease = new PathInterpolator(0.2f, 0f, 0f, 1f);
         private Tab[] tabs = new Tab[0];
         private boolean worn;
-        private int ground = Color.BLACK, accent;
+        private int ground = Themes.isDark() ? 0xFF0E1017 : 0xFFF7F8FC, accent;
         private Drawable sampledFrom;
         private long sampledAt;
         private int forceSamples;
@@ -456,8 +518,8 @@ final class NavBar {
         Capsule(float unit) {
             this.unit = unit;
             line.setStyle(Paint.Style.STROKE);
-            words.setTextSize(13f * unit);
-            small.setTextSize(10.5f * unit);
+            words.setTextSize(12.5f * unit);
+            small.setTextSize(9.2f * unit);
             small.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             small.setTextAlign(Paint.Align.CENTER);
         }
@@ -773,14 +835,18 @@ final class NavBar {
                 bottom = tall;
             }
             boolean glass = Design.glass();
-            float room = Math.min(bottom - top - 6f * unit, (glass ? 58f : 52f) * unit);
+            int hMode = navHeight();
+            float targetDp = hMode == 0 ? 48f : hMode == 2 ? 62f : (glass ? 56f : 52f);
+            float room = Math.min(bottom - top - 4f * unit, targetDp * unit);
             float middle = (top + bottom) / 2f;
-            // Liquid glass: a capsule floating clear of the screen's edges, as Apple's tab bar
-            float side = (glass ? 18f : 8f) * unit;
-            body.set(side, middle - room / 2f, wide - side, middle + room / 2f);
+            boolean docked = navStyle() == 1;
+            float side = docked ? 0f : (glass ? 14f : 8f) * unit;
+            body.set(side, docked ? middle - room / 2f : middle - room / 2f,
+                    wide - side, docked ? Math.max(bottom, middle + room / 2f) : middle + room / 2f);
             float inside = 4f * unit, left = body.left + inside, right = body.right - inside;
-            if (glass) {
-                // every tab the same width; nothing opens to show its name, the name is always there
+            int labelMode = navLabels();
+            if (glass || labelMode == 1 || labelMode == 2) {
+                // Equal-width tabs (Liquid Glass, Always Labels, or Icons Only)
                 float each = (right - left) / tabs.length;
                 for (int i = 0; i < tabs.length; i++) {
                     tabs[i].left = left + each * i;
@@ -790,11 +856,17 @@ final class NavBar {
             }
             int centre = tabs.length / 2;
             if (tabs.length % 2 == 1 && tabs[centre].kind == CREATE) {
-                // The button in the middle stays in the middle. A name that
-                // opens takes its room from the tabs on its own side only.
-                float half = Math.min(32f * unit, (right - left) / tabs.length / 2f);
-                tabs[centre].left = body.centerX() - half;
-                tabs[centre].right = body.centerX() + half;
+                // Compact center create button gives left and right halves extra room so Inbox/Friends never clip
+                float half = Math.min(24f * unit, (right - left) / tabs.length / 2f);
+                // Allow a gentle +/- 8dp shift toward the side without an open wide tab
+                float shift = 0f;
+                for (int i = 0; i < tabs.length; i++) {
+                    if (i < centre && tabs[i].open > 0.2f) shift += 6f * unit * tabs[i].open;
+                    if (i > centre && tabs[i].open > 0.2f) shift -= 6f * unit * tabs[i].open;
+                }
+                float cx = body.centerX() + shift;
+                tabs[centre].left = cx - half;
+                tabs[centre].right = cx + half;
                 share(0, centre, left, tabs[centre].left);
                 share(centre + 1, tabs.length, tabs[centre].right, right);
             } else {
@@ -807,8 +879,9 @@ final class NavBar {
             float[] open = new float[to - from], extra = new float[to - from];
             for (int i = from; i < to; i++) {
                 open[i - from] = tabs[i].open;
+                // Badge sits on the icon corner when open so it no longer steals label width!
                 extra[i - from] = tabs[i].name == null || tabs[i].kind == CREATE ? 0f
-                        : tabs[i].nameWide + 8f * unit + badge(tabs[i]);
+                        : tabs[i].nameWide + 10f * unit;
             }
             float[] edges = NavPlan.edges(right - left, open, extra, 36f * unit);
             for (int i = from; i < to; i++) {
@@ -876,17 +949,19 @@ final class NavBar {
                 if (veil >= 0) canvas.restoreToCount(veil);
                 return;
             }
-            // a pill unless the style gives the bar corners of its own
-            float round = Design.style().bar<0?body.height()/2f:Design.style().bar*unit;
+            // a pill unless the style or docked mode gives the bar corners of its own
+            boolean docked = navStyle() == 1;
+            float round = docked ? 0f : (Design.style().bar < 0 ? body.height() / 2f : Design.style().bar * unit);
             fill.setColor(shell);
             if(!Design.draw(canvas,this,glassHost.get(),body,round,round,shell,0))canvas.drawRoundRect(body, round, round, fill);
             line.setStrokeWidth(unit);
             line.setColor(edge);
             box.set(body);
             box.inset(unit / 2f, unit / 2f);
-            if(!Design.frosted())canvas.drawRoundRect(box, round, round, line);
+            if(!Design.frosted() && !docked)canvas.drawRoundRect(box, round, round, line);
 
-            float middle = body.centerY(), icon = 24f * unit, gap = 6f * unit;
+            int labelMode = navLabels();
+            float middle = body.centerY(), icon = 24f * unit, gap = 5f * unit;
             // brought back by a touch, the bar comes back whole: at the strongest
             // dimming the tabs themselves are see-through and it used to come back empty
             boolean peeking = SystemClock.uptimeMillis() < peekUntil;
@@ -900,49 +975,93 @@ final class NavBar {
                 float centre = (tab.left + tab.right) / 2f;
                 if (tab.kind == CREATE) {
                     create(canvas, centre, middle, ink, lit);
+                } else if (labelMode == 1 || labelMode == 2) {
+                    // Always-label stacked layout or Icons-only layout
+                    if (tab.open > 0.01f) {
+                        float half = (tab.right - tab.left) / 2f - 2f * unit;
+                        box.set(centre - half, body.top + 4f * unit, centre + half, body.bottom - 4f * unit);
+                        fill.setColor(pill);
+                        fill.setAlpha(Math.round(255f * Math.min(1f, tab.open * 1.4f)));
+                        float rPill = Design.isMaterialYou() ? Math.min(box.height() / 2f, 16f * unit) : box.height() / 2f;
+                        canvas.drawRoundRect(box, rPill, rPill, fill);
+                        fill.setAlpha(255);
+                    }
+                    int colour = mix(quiet, lit, tab.open);
+                    boolean named = labelMode == 1 && tab.name != null && tab.name.length() > 0;
+                    float labelSz = 10.5f * unit;
+                    float iconTop = named ? middle - (icon + 2f * unit + labelSz) / 2f : middle - icon / 2f;
+                    emblem(canvas, tab, centre - icon / 2f, iconTop, icon, colour);
+                    if (named) {
+                        words.setTextSize(labelSz);
+                        words.setColor(colour);
+                        words.setAlpha(255);
+                        String name = tab.name;
+                        float room = tab.right - tab.left - 4f * unit;
+                        if (words.measureText(name) > room) {
+                            int keep = words.breakText(name, true, Math.max(0f, room - words.measureText("…")), null);
+                            name = name.substring(0, Math.max(0, keep)) + "…";
+                        }
+                        Paint.FontMetrics metrics = words.getFontMetrics();
+                        canvas.drawText(name, centre - words.measureText(name) / 2f, iconTop + icon + 2f * unit - metrics.ascent, words);
+                        words.setTextSize(12.5f * unit);
+                    }
+                    if (tab.count != null) {
+                        float bW = badgeWidth(tab.count);
+                        float bx = Math.min(tab.right - bW - 2f * unit, Math.max(tab.left + 2f * unit, centre + icon / 2f - 6f * unit));
+                        float by = Math.max(body.top + 2f * unit, iconTop - 4f * unit);
+                        number(canvas, tab.count, bx, by, tab.open > 0.5f ? pill : shell);
+                    } else if (tab.dot) {
+                        spot(canvas, centre + icon / 2f - 2f * unit, iconTop + 3f * unit, shell);
+                    }
                 } else {
                     if (tab.open > 0.01f) {
                         float half = (tab.right - tab.left) / 2f * (0.6f + 0.4f * tab.open);
                         box.set(centre - half, body.top + 4f * unit, centre + half, body.bottom - 4f * unit);
                         fill.setColor(pill);
                         fill.setAlpha(Math.round(255f * Math.min(1f, tab.open * 1.5f)));
+                        float rPill = Design.isMaterialYou() ? Math.min(box.height() / 2f, 16f * unit) : box.height() / 2f;
                         if(Design.frosted()){
                             fill.setColor((pill&0xffffff)|0x66000000);
-                            float inside=Design.style().bar<0?box.height()/2f:Design.style().bar*.5f*unit;
-                            canvas.drawRoundRect(box,inside,inside,fill);
-                        }else canvas.drawRoundRect(box, box.height() / 2f, box.height() / 2f, fill);
+                            float inside = Design.style().bar < 0 ? rPill : Design.style().bar * .5f * unit;
+                            canvas.drawRoundRect(box, inside, inside, fill);
+                        } else canvas.drawRoundRect(box, rPill, rPill, fill);
                     }
-                    // a name too long for its tab is set a little smaller before it is cut short
-                    float badge = badge(tab);
-                    float room = Math.max(0f, tab.right - tab.left - 2f * 8f * unit - icon - gap - badge);
-                    float shrink = tab.name == null || tab.nameWide <= room ? 1f : Math.max(0.82f, room / tab.nameWide);
+                    // Badge sits on the icon corner, leaving the full tab width for the label!
+                    float room = Math.max(0f, tab.right - tab.left - 12f * unit - icon - gap);
+                    float shrink = tab.name == null || tab.nameWide <= room ? 1f : Math.max(0.80f, room / tab.nameWide);
                     float text = tab.name == null ? 0f : Math.min(tab.nameWide * shrink, room);
-                    float content = icon + tab.open * (gap + text + badge);
-                    float start = centre - content / 2f;
+                    float content = icon + tab.open * (gap + text);
+                    float start = Math.max(tab.left + 5f * unit, centre - content / 2f);
                     int colour = mix(quiet, lit, tab.open);
                     emblem(canvas, tab, start, middle - icon / 2f, icon, colour);
                     if (tab.name != null && tab.open > 0.05f && text > 0f) {
                         int clip = canvas.save();
-                        canvas.clipRect(start + icon, body.top, Math.min(start + icon + gap + text, tab.right), body.bottom);
-                        words.setTextSize(13f * unit * shrink);
+                        canvas.clipRect(start + icon, body.top, Math.min(tab.right - 4f * unit, start + icon + gap + text + 2f * unit), body.bottom);
+                        words.setTextSize(12.5f * unit * shrink);
                         words.setColor(colour);
                         words.setAlpha(Math.round(255f * tab.open));
+                        String drawName = tab.name;
+                        float measured = words.measureText(drawName);
+                        if (measured > room && room > 12f * unit) {
+                            float ellW = words.measureText("…");
+                            int keep = words.breakText(drawName, true, Math.max(0f, room - ellW), null);
+                            drawName = drawName.substring(0, Math.max(0, keep)) + "…";
+                        }
                         Paint.FontMetrics metrics = words.getFontMetrics();
-                        canvas.drawText(tab.name, start + icon + gap,
+                        canvas.drawText(drawName, start + icon + gap,
                                 middle - (metrics.ascent + metrics.descent) / 2f, words);
-                        words.setTextSize(13f * unit);
+                        words.setTextSize(12.5f * unit);
                         canvas.restoreToCount(clip);
                     }
                     if (tab.count != null) {
-                        // on the corner of the icon while the tab is shut, and after its name once
-                        // it is open, where it is not over the first letters of it
-                        float high = 16f * unit;
-                        float shutLeft = start + icon - 9f * unit, shutUp = Math.max(body.top + unit, middle - icon / 2f - 5f * unit);
-                        float openLeft = start + icon + gap + text + 4f * unit, openUp = middle - high / 2f;
-                        number(canvas, tab.count, shutLeft + (openLeft - shutLeft) * tab.open,
-                                shutUp + (openUp - shutUp) * tab.open, mix(shell, pill, tab.open));
+                        // Clamped strictly inside this tab's bounds so 99+ NEVER spills onto adjacent Profile pill!
+                        float bW = badgeWidth(tab.count);
+                        float bx = Math.min(tab.right - bW - 2f * unit, Math.max(tab.left + 2f * unit, start + icon - 9f * unit));
+                        float by = Math.max(body.top + 2f * unit, middle - icon / 2f - 4f * unit);
+                        number(canvas, tab.count, bx, by, mix(shell, pill, tab.open));
+                    } else if (tab.dot) {
+                        spot(canvas, start + icon - 2f * unit, middle - icon / 2f + 3f * unit, shell);
                     }
-                    else if (tab.dot) spot(canvas, start + icon - 2f * unit, middle - icon / 2f + 3f * unit, shell);
                 }
                 if (saved >= 0) canvas.restoreToCount(saved);
             }
@@ -1019,7 +1138,12 @@ final class NavBar {
                     canvas.drawText(name, centre - words.measureText(name) / 2f, iconTop + icon + 2f * unit - metrics.ascent, words);
                     words.setTextSize(13f * unit);
                 }
-                if (tab.count != null) number(canvas, tab.count, centre + icon / 2f - 6f * unit, iconTop - 4f * unit, shell);
+                if (tab.count != null) {
+                    float bW = badgeWidth(tab.count);
+                    float bx = Math.min(tab.right - bW - 2f * unit, Math.max(tab.left + 2f * unit, centre + icon / 2f - 6f * unit));
+                    float by = Math.max(body.top + 2f * unit, iconTop - 3f * unit);
+                    number(canvas, tab.count, bx, by, shell);
+                }
                 else if (tab.dot) spot(canvas, centre + icon / 2f - 2f * unit, iconTop + 3f * unit, shell);
                 if (saved >= 0) canvas.restoreToCount(saved);
             }
@@ -1088,15 +1212,14 @@ final class NavBar {
             line.setStrokeCap(Paint.Cap.BUTT);
         }
 
-        /** The number of unread things, on the corner of an icon. */
-        /** The room a tab's number takes beside its name: nothing for a tab with no number. */
-        private float badge(Tab tab) {
-            return tab.count == null ? 0f : Math.max(16f * unit, small.measureText(tab.count) + 8f * unit) + 4f * unit;
+        private float badgeWidth(String count) {
+            float high = 14.5f * unit;
+            return Math.max(high, small.measureText(count) + 7f * unit);
         }
 
         private void number(Canvas canvas, String count, float left, float up, int around) {
-            float high = 16f * unit, across = Math.max(high, small.measureText(count) + 8f * unit);
-            box.set(left - 1.5f * unit, up - 1.5f * unit, left + across + 1.5f * unit, up + high + 1.5f * unit);
+            float high = 14.5f * unit, across = Math.max(high, small.measureText(count) + 7f * unit);
+            box.set(left - 1.25f * unit, up - 1.25f * unit, left + across + 1.25f * unit, up + high + 1.25f * unit);
             fill.setColor(around);
             canvas.drawRoundRect(box, box.height() / 2f, box.height() / 2f, fill);
             box.set(left, up, left + across, up + high);

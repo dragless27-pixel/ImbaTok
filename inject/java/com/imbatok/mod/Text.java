@@ -172,8 +172,8 @@ final class Text {
     static final String THEME_PRESETS_NOTE = pick("Классическая, синяя, Вайс-Сити или исходная тема TikTok",
             "Класична, синя, Вайс-Сіті або початкова тема TikTok",
             "Classic, blue, Vice City or original TikTok theme");
-    static final String OPEN_TTCUZ_SITE = pick("Инструкции на сайте ImbaTok",
-            "Інструкції на сайті ImbaTok", "Instructions on the ImbaTok site");
+    static final String OPEN_TTCUZ_SITE = pick("Документация ImbaTok",
+            "Документація ImbaTok", "ImbaTok Documentation");
     static final String THEME_COLOURS = pick("Цвета интерфейса",
             "Кольори інтерфейсу", "Interface colours");
     static final String THEME_COLOURS_NOTE = pick("Для светлой и тёмной темы цвета свои.", "Для світлої й темної теми кольори свої.", "The light and the dark theme keep colours of their own.");
@@ -698,7 +698,7 @@ final class Text {
     static final String AVARIYKA_NOTE = pick("Иногда выскакивает фейковое «аварийное обновление», как в старых модах. Никуда не ведёт.", "Іноді вискакує фейкове «аварійне оновлення», як у старих модах. Нікуди не веде.", "Now and then a fake “emergency update” pops up, like in old mods. It leads nowhere.");
     static final String FUN_RUBBLE = pick("Анимация интерфейса", "Анімація інтерфейсу", "UI animation");
     static final String RUBBLE_NOTE = pick("Кнопки и надписи падают и катаются, если наклонять телефон. Всё вернётся на место, если выключить или перезапустить TikTok.", "Кнопки й написи падають і котяться, якщо нахиляти телефон. Усе повернеться, якщо вимкнути або перезапустити TikTok.", "Buttons and labels fall and roll as you tilt the phone. Everything goes back when you turn it off or restart TikTok.");
-    static final String UI_FILE_INSTALL = pick("Установить стиль .mtui", "Встановити стиль .mtui", "Install a .mtui style");
+    static final String UI_FILE_INSTALL = pick("Установить стиль .imbastyle", "Встановити стиль .imbastyle", "Install a .imbastyle style");
     static final String UI_FILE_INSTALL_NOTE = pick("Свой стиль интерфейса из файла", "Власний стиль інтерфейсу з файлу", "An interface style from a file");
     static final String UI_FILE_SAVE = pick("Сохранить стиль в файл", "Зберегти стиль у файл", "Save the style as a file");
     static final String UI_FILE_SAVE_NOTE = pick("Все настройки текущего стиля: с этого удобно начать свой", "Усі налаштування поточного стилю: з цього зручно почати свій", "All settings of this style: a starting point for your own");
@@ -719,7 +719,7 @@ final class Text {
     static final String UI_FILE_EMPTY = pick("Файл пустой.", "Файл порожній.", "The file is empty.");
     static final String UI_FILE_BIG = pick("Файл больше 32 КБ, для стиля это слишком.", "Файл більший за 32 КБ, для стилю це забагато.", "The file is over 32 KB, too big for a style.");
     static final String UI_FILE_NOT_JSON = pick("Внутри не JSON.", "Усередині не JSON.", "There is no JSON inside.");
-    static final String UI_FILE_NOT_UI = pick("Нет поля \"mtui\": это не стиль ImbaTok.", "Немає поля \"mtui\": це не стиль ImbaTok.", "No \"mtui\" field: this is not a ImbaTok style.");
+    static final String UI_FILE_NOT_UI = pick("Нет поля \"imbastyle\": это не стиль ImbaTok.", "Немає поля \"imbastyle\": це не стиль ImbaTok.", "No \"imbastyle\" field: this is not a ImbaTok style.");
     static final String UI_FILE_NEWER = pick("Стиль сделан для более новой версии ImbaTok. Обновите мод.", "Стиль зроблено для новішої версії ImbaTok. Оновіть мод.", "The style is for a newer ImbaTok. Update the mod.");
     static final String UI_FILE_NO_NAME = pick("У стиля нет названия (поле \"name\").", "У стилю немає назви (поле \"name\").", "The style has no name (the \"name\" field).");
     static final String UI_FILE_NO_BASE = pick("Поле \"base\" должно быть md3, glass или fluent.", "Поле \"base\" має бути md3, glass або fluent.", "\"base\" must be md3, glass or fluent.");
@@ -1209,9 +1209,9 @@ final class Text {
             "The server did not see the code on the profile. The bio is back.");
 
     static final String THANKS_TTCUZ = pick(
-            "Автор ttcuz, часть функций пришла оттуда",
-            "Автор ttcuz, частина функцій прийшла звідти",
-            "Wrote ttcuz, where a share of the features came from");
+            "Сообщество открытого ПО — модули и идеи",
+            "Спільнота відкритого ПЗ — модулі та ідеї",
+            "Open-source community — modules and ideas");
 
     static final String DONATE = pick("Поддержать", "Підтримати", "Support the project");
 

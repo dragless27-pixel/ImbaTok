@@ -141,7 +141,7 @@ final class CommentStyle {
                 paint.setColor(colour);float[] corners={radius,radius,radius,radius,sheet?0:radius,sheet?0:radius,sheet?0:radius,sheet?0:radius};
                 Path path=new Path();path.addRoundRect(rect,corners,Path.Direction.CW);canvas.drawPath(path,paint);
             }
-            if(sheet){paint.setColor(dark?0x608f9a95:0x60717c76);float x=rect.centerX();canvas.drawRoundRect(x-18*dp,rect.top+4*dp,x+18*dp,rect.top+7*dp,2*dp,2*dp,paint);}
+            if(sheet){paint.setColor((Md3.ink(page) & 0x00FFFFFF) | 0x48000000);float x=rect.centerX();canvas.drawRoundRect(x-18*dp,rect.top+4*dp,x+18*dp,rect.top+7*dp,2*dp,2*dp,paint);}
         }
         private static int blend(int base,int accent,float amount){return Color.rgb(Math.round(Color.red(base)*(1-amount)+Color.red(accent)*amount),Math.round(Color.green(base)*(1-amount)+Color.green(accent)*amount),Math.round(Color.blue(base)*(1-amount)+Color.blue(accent)*amount));}
         @Override public void setAlpha(int alpha){}
@@ -151,7 +151,7 @@ final class CommentStyle {
     private static final class ThreadLine extends Drawable {
         final WeakReference<View> owner;final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         ThreadLine(View view){owner=new WeakReference<>(view);}
-        @Override public void draw(Canvas canvas){View view=owner.get();if(view==null)return;float dp=view.getResources().getDisplayMetrics().density;paint.setColor(0x335c8c79);paint.setStrokeWidth(dp);float x=42*dp;canvas.drawLine(x,0,x,getBounds().height(),paint);}
+        @Override public void draw(Canvas canvas){View view=owner.get();if(view==null)return;float dp=view.getResources().getDisplayMetrics().density;paint.setColor((Accent.colour() & 0x00FFFFFF) | 0x44000000);paint.setStrokeWidth(Math.max(1f, 1.3f * dp));float x=42*dp;canvas.drawLine(x,0,x,getBounds().height(),paint);}
         @Override public void setAlpha(int alpha){}
         @Override public void setColorFilter(ColorFilter filter){}
         @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}

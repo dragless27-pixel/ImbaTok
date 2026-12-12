@@ -273,6 +273,11 @@ public final class Fonts {
         return build(context, name(), emojiPack);
     }
 
+    /** Real typeface for font preset cards (uses system .ttf file resolution so every font renders distinctly). */
+    public static Typeface previewTypeface(Context context, String presetKey) {
+        return build(context, presetKey == null ? SYSTEM : presetKey, SYSTEM);
+    }
+
     private static Typeface build(Context context, String letters, String emoji) {
 
         Typeface plain = null;

@@ -89,8 +89,6 @@ public final class AppearanceColors {
     }
 
     public static void set(String role, int colour) {
-        int at = index(role);
-        if (at < 0) return;
         // a colour picked by hand: whatever ready theme was on is not any more
         Themes.forgetPreset();
         if (LIKE.equals(role)) {
@@ -103,6 +101,8 @@ public final class AppearanceColors {
             Themes.repaintVisible();
             return;
         }
+        int at = index(role);
+        if (at < 0) return;
         int normalized = 0xFF000000 | (colour & 0xFFFFFF);
         SharedPreferences p = prefs();
         boolean dark = Themes.isDark();
@@ -323,8 +323,15 @@ public final class AppearanceColors {
                         if (tint != null) Accent.setImageTintList(image, tint);
                         else if (chosen != 0) image.setColorFilter(chosen,
                                 android.graphics.PorterDuff.Mode.SRC_IN);
-                    } else if (chosen != 0) image.setColorFilter(chosen,
-                            android.graphics.PorterDuff.Mode.SRC_IN);
+                    } else if (chosen != 0) {
+                        if (SELECTED_TAB.equals(role) && view.getParent() instanceof View) {
+                            int pillColor = Themes.isDark() ? 0xFFFFFFFF : 0xFF161823;
+                            if (Math.abs(NavBar.bright(chosen) - NavBar.bright(Accent.colour())) < 0.18f) {
+                                chosen = pillColor;
+                            }
+                        }
+                        image.setColorFilter(chosen, android.graphics.PorterDuff.Mode.SRC_IN);
+                    }
                     else {
                         android.graphics.ColorFilter original;
                         int mode = Themes.isDark() ? 1 : 0;

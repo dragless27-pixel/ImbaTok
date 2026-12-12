@@ -72,17 +72,53 @@ final class GlassBackdrop {
         return value;
     }
     static Drawable page(int colour){return new Page(colour,Accent.colour());}
+    static boolean isGlassPage(View root){
+        if(root==null)return false;
+        if(root.getBackground() instanceof Page)return true;
+        View content=root.findViewById(android.R.id.content);
+        if(content instanceof ViewGroup && ((ViewGroup)content).getChildCount()>0){
+            View child=((ViewGroup)content).getChildAt(0);
+            if(child!=null && child.getBackground() instanceof Page)return true;
+        }
+        return false;
+    }
     private static final class Page extends Drawable {
         private final int colour,accent;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        Page(int colour,int accent){this.colour=colour|0xff000000;this.accent=accent;}
-        @Override protected void onBoundsChange(Rect bounds){
-            float amount=Design.fluent()?.015f:.09f;
-            int hint=Color.rgb(Math.round(Color.red(colour)*(1-amount)+Color.red(accent)*amount),
-                    Math.round(Color.green(colour)*(1-amount)+Color.green(accent)*amount),
-                    Math.round(Color.blue(colour)*(1-amount)+Color.blue(accent)*amount));
-            paint.setShader(new LinearGradient(bounds.left,bounds.top,bounds.right,bounds.bottom,new int[]{hint,colour},null,Shader.TileMode.CLAMP));
+        private Shader baseShader,orbA,orbB,orbC;
+        private int lastW=-1,lastH=-1;
+        Page(int colour,int accent){this.colour=colour|0xff000000;this.accent=accent|0xff000000;}
+        private void buildShaders(int w,int h){
+            lastW=w;lastH=h;
+            boolean dark=NavBar.bright(colour)<0.5f;
+            float cx=w*0.5f,cy=h*0.5f;
+            int c2=NavBar.mix(accent,0xFF38BDF8,0.45f);
+            int c3=NavBar.mix(accent,0xFFEC4899,0.50f);
+            int topTint=NavBar.mix(colour,accent,Design.fluent()?0.03f:(dark?0.08f:0.06f));
+            baseShader=new LinearGradient(0,0,w,h,topTint,colour,Shader.TileMode.CLAMP);
+            if(!Design.fluent()){
+                int a1=dark?0x36:0x22, a2=dark?0x26:0x1A, a3=dark?0x20:0x14;
+                orbA=new RadialGradient(w*0.18f,h*0.16f,Math.max(w,h)*0.55f,
+                        new int[]{(accent&0x00FFFFFF)|(a1<<24),accent&0x00FFFFFF},null,Shader.TileMode.CLAMP);
+                orbB=new RadialGradient(w*0.86f,h*0.42f,Math.max(w,h)*0.52f,
+                        new int[]{(c2&0x00FFFFFF)|(a2<<24),c2&0x00FFFFFF},null,Shader.TileMode.CLAMP);
+                orbC=new RadialGradient(cx*0.8f,h*0.88f,Math.max(w,h)*0.58f,
+                        new int[]{(c3&0x00FFFFFF)|(a3<<24),c3&0x00FFFFFF},null,Shader.TileMode.CLAMP);
+            }else{
+                orbA=orbB=orbC=null;
+            }
         }
-        @Override public void draw(Canvas canvas){paint.setColor(colour);canvas.drawRect(getBounds(),paint);}
+        @Override protected void onBoundsChange(Rect bounds){
+            if(bounds.width()>0 && bounds.height()>0)buildShaders(bounds.width(),bounds.height());
+        }
+        @Override public void draw(Canvas canvas){
+            Rect b=getBounds();if(b.isEmpty())return;
+            if(lastW!=b.width()||lastH!=b.height()||baseShader==null)buildShaders(b.width(),b.height());
+            paint.setShader(baseShader);canvas.drawRect(b,paint);
+            if(orbA!=null){paint.setShader(orbA);canvas.drawRect(b,paint);}
+            if(orbB!=null){paint.setShader(orbB);canvas.drawRect(b,paint);}
+            if(orbC!=null){paint.setShader(orbC);canvas.drawRect(b,paint);}
+            paint.setShader(null);
+        }
         @Override public void setAlpha(int alpha){}
         @Override public void setColorFilter(ColorFilter filter){}
         @Override public int getOpacity(){return PixelFormat.OPAQUE;}

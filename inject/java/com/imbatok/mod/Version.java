@@ -17,9 +17,9 @@ final class Version {
 
     private Version() {}
 
-    static final String MOD = "2.3.0";
+    static final String MOD = "3.0.0";
     /** What the update is called, from VERSION-NAME; empty when it has no name. */
-    static final String NAME = "";
+    static final String NAME = "Studio Expressive";
     static final String TIKTOK = "47.2.41";
     static final boolean TEST = false;
     /** A profiling build (IMBATOK_PROFILE=1): the mod's probes write to the log. */

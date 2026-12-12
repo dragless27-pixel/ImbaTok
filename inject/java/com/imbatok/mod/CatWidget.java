@@ -10,7 +10,7 @@ import android.graphics.BitmapFactory;
 import android.widget.RemoteViews;
 
 /**
- * A widget for the home screen: the fat tilcayo, and nothing else.
+ * A widget for the home screen: the ImbaTok mascot, and nothing else.
  *
  * The same photograph that five taps on the mod's name bring up, kept where
  * that keeps it, so a phone that has seen the cat once shows it at once and

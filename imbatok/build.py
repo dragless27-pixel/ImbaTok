@@ -765,6 +765,14 @@ class Build:
         layer_entries = []
         adaptive_entries = []
         layer_idx = 0
+        bg_vectors = {
+            "classic": 0xFF0D0C10,
+            "light": 0xFFF6F5FA,
+            "material_you": 0xFF2E234A,
+            "liquid_glass": 0xFF141928,
+            "amoled": 0xFF000000,
+            "neon_pulse": 0xFF2B0A52,
+        }
         for index, (key, _label) in enumerate(self.ICONS):
             # Only a 48px mdpi rounded PNG fallback in mipmap (no xxxhdpi square PNG!)
             legacy_path = ("res/mipmap-mdpi-v4/ic_imbatok_%s.png" % key) if use_app_pkg else ("res/imbatok/%s_mdpi.png" % key)
@@ -773,11 +781,12 @@ class Build:
                 im.convert("RGBA").resize((48, 48), Image.LANCZOS).save(buf, "PNG", optimize=True)
                 apk.add(legacy_path, buf.getvalue())
 
-            if key == "amoled":
-                # Solid 108dp #FF000000 vector background prevents SplashScreen bitmap stretch on launch
-                bg_path = "res/drawable/ic_imbatok_amoled_bg.xml" if use_app_pkg else "res/imbatok/amoled_bg.xml"
-                apk.add(bg_path, vector_module.build(108, [(0xFF000000, "M0,0H108V108H0Z")]))
-                layer_entries.append(("ic_imbatok_amoled_bg", bg_path, True))
+            if key in bg_vectors:
+                # Solid 108dp vector background avoids Android 12+ SplashScreen bitmap stretching
+                bg_path = ("res/drawable/ic_imbatok_%s_bg.xml" % key) if use_app_pkg else ("res/imbatok/%s_bg.xml" % key)
+                color_argb = bg_vectors[key]
+                apk.add(bg_path, vector_module.build(108, [(color_argb, "M0,0H108V108H0Z")]))
+                layer_entries.append(("ic_imbatok_" + key + "_bg", bg_path, True))
             else:
                 bg_path = ("res/drawable-xxxhdpi-v4/ic_imbatok_%s_bg.png" % key) if use_app_pkg else ("res/imbatok/%s_bg.png" % key)
                 with open(os.path.join(self.root, "icons", "launcher", key + "_bg.png"), "rb") as handle:
@@ -887,6 +896,9 @@ class Build:
             handle.write("}\n")
 
     def write_build_info(self) -> None:
+        import json as _json
+        webhook = os.environ.get("IMBATOK_CRASH_WEBHOOK", "")
+        gh_token = os.environ.get("IMBATOK_GH_CRASH_TOKEN", "")
         out = os.path.join(self.root, "inject", "java", "com", "imbatok", "mod",
                            "BuildInfo.java")
         with open(out, "w", encoding="utf-8") as handle:
@@ -899,9 +911,12 @@ class Build:
                 "    static final int TOTAL_DEX = %d;\n"
                 "    static final int REWRITES = %d;\n"
                 "    static final int STATIC_TARGETS = %d;\n"
+                "    static final String CRASH_WEBHOOK = %s;\n"
+                "    static final String CRASH_GH_TOKEN = %s;\n"
                 "}\n"
                 % (self.patched_dex_count, self.total_dex_count,
-                   self.rewrite_count, self.static_target_count)
+                   self.rewrite_count, self.static_target_count,
+                   _json.dumps(webhook), _json.dumps(gh_token))
             )
 
     # ------------------------------------------------------------------ dex

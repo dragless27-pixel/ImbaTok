@@ -116,6 +116,8 @@ final class Md3 {
         /** What it is for, which is what decides its colour. */
         int role = SHELL;
 
+        /** Avoids nesting frosted GlassOptics inside another frosted GlassOptics (e.g. profile tab pill inside frosted holder). */
+        boolean avoidNestedGlass;
         void tint(int colour) {
             if (paint.getColor() == colour) return;
             paint.setColor(colour);
@@ -175,8 +177,10 @@ final class Md3 {
                 edge.addRoundRect(box, corners, android.graphics.Path.Direction.CW);
                 canvas.drawPath(edge, paint);
             } else {
-                float round = kind == PILL ? box.height() / 2f : radius;
-                if(Design.draw(canvas,this,box,round,round,paint.getColor(),0))return;
+                float round = kind == PILL
+                        ? (Design.isMaterialYou() && role == CHOSEN ? Math.min(box.height() / 2f, 16f * (host != null && host.get() != null ? host.get().getResources().getDisplayMetrics().density : 3f)) : box.height() / 2f)
+                        : radius;
+                if(!avoidNestedGlass && Design.draw(canvas,this,box,round,round,paint.getColor(),0))return;
                 canvas.drawRoundRect(box, round, round, paint);
             }
         }
@@ -722,7 +726,7 @@ final class Md3 {
                 }
                 strip = feedTabs.get();
                 if (strip != null && strip.isAttachedToWindow()) {
-                    boolean topGlass = on(FEED) || Design.glass();
+                    boolean topGlass = on(FEED) || Design.glass() || Design.fluent();
                     int chosen = chosenIn(strip);
                     if (chosen != feedChosen) {
                         feedChosen = chosen;
@@ -864,24 +868,33 @@ final class Md3 {
                 ((ViewGroup) inner).setClipToPadding(true);
             }
             float d = strip.getResources().getDisplayMetrics().density;
-            int minSidePad = Math.round(7f * d);
+            int stripPad = Math.round(4f * d);
+            if (strip.getPaddingLeft() < stripPad || strip.getPaddingRight() < stripPad) {
+                strip.setPadding(Math.max(strip.getPaddingLeft(), stripPad), strip.getPaddingTop(),
+                        Math.max(strip.getPaddingRight(), stripPad), strip.getPaddingBottom());
+            }
+            strip.setClipChildren(false);
+            strip.setClipToPadding(false);
+
+            int minSidePad = Math.round(5f * d);
             int[] rowLoc = new int[2], winLoc = new int[2], loc = new int[2];
             row.getLocationInWindow(rowLoc);
             window.getLocationInWindow(winLoc);
-            int minLeft = rowLoc[0] + Math.round(52f * d);
-            int maxRight = rowLoc[0] + row.getWidth() - Math.round(52f * d);
+            int minLeft = rowLoc[0] + Math.round(48f * d);
+            int maxRight = rowLoc[0] + row.getWidth() - Math.round(48f * d);
             View leftIcon = feedLeft != 0 ? row.findViewById(feedLeft) : null;
             View searchIcon = feedSearch != 0 ? row.findViewById(feedSearch) : null;
             if (leftIcon != null && leftIcon.getVisibility() == View.VISIBLE && leftIcon.getWidth() > 0) {
                 leftIcon.getLocationInWindow(loc);
-                minLeft = Math.max(minLeft, loc[0] + leftIcon.getWidth() + Math.round(8f * d));
+                minLeft = Math.max(minLeft, loc[0] + leftIcon.getWidth() + Math.round(6f * d));
             }
             if (searchIcon != null && searchIcon.getVisibility() == View.VISIBLE && searchIcon.getWidth() > 0) {
                 searchIcon.getLocationInWindow(loc);
-                maxRight = Math.min(maxRight, loc[0] - Math.round(8f * d));
+                maxRight = Math.min(maxRight, loc[0] - Math.round(6f * d));
             }
             int avail = Math.max(0, maxRight - minLeft);
             if (avail <= 0) avail = window.getWidth();
+            int totalW = measureStripWidth(strip);
             if (avail > 0) {
                 if (window.getWidth() > 0) {
                     int extraL = Math.max(0, minLeft - winLoc[0]);
@@ -895,8 +908,7 @@ final class Md3 {
                 }
                 int count = strip.getChildCount();
                 float targetSp = 15f;
-                int totalW = measureStripWidth(strip);
-                while (totalW > avail && (canShrinkPad(strip, minSidePad) || targetSp > 12.5f)) {
+                while (totalW > avail && (canShrinkPad(strip, minSidePad) || targetSp > 11.5f)) {
                     boolean shrankPad = false;
                     if (canShrinkPad(strip, minSidePad)) {
                         for (int i = 0; i < count; i++) {
@@ -910,29 +922,46 @@ final class Md3 {
                             }
                         }
                     }
-                    if (!shrankPad && targetSp > 12.5f) {
-                        targetSp = Math.max(12.5f, targetSp - 0.5f);
+                    if (!shrankPad && targetSp > 11.5f) {
+                        targetSp = Math.max(11.5f, targetSp - 0.5f);
                         for (int i = 0; i < count; i++) shrinkTabText(strip.getChildAt(i), targetSp);
                     }
                     totalW = measureStripWidth(strip);
                 }
             }
-            if (inner != null && inner.getScrollX() > 0) {
-                View first = strip.getChildAt(0);
-                int sel = chosenIn(strip);
-                if (sel <= 0 || (first != null && first.getLeft() < inner.getScrollX())) {
-                    inner.scrollTo(0, 0);
+            if (inner != null && avail > 0) {
+                if (totalW <= avail) {
+                    if (inner.getScrollX() != 0) inner.scrollTo(0, 0);
+                } else {
+                    int sel = chosenIn(strip);
+                    if (sel >= 0 && sel < strip.getChildCount()) {
+                        View chosen = strip.getChildAt(sel);
+                        if (chosen.getWidth() > 0) {
+                            int pad = Math.round(8f * d);
+                            int maxScroll = Math.max(0, strip.getWidth() - avail);
+                            int cur = inner.getScrollX();
+                            int wanted = cur;
+                            if (chosen.getLeft() - pad < cur) wanted = Math.max(0, chosen.getLeft() - pad);
+                            else if (chosen.getRight() + pad > cur + avail) wanted = Math.min(maxScroll, chosen.getRight() + pad - avail);
+                            if (wanted != cur) inner.scrollTo(wanted, 0);
+                        }
+                    }
                 }
             }
         }
 
         private static int measureStripWidth(ViewGroup strip) {
-            int total = 0;
+            int total = strip.getPaddingLeft() + strip.getPaddingRight();
             for (int i = 0; i < strip.getChildCount(); i++) {
                 View tab = strip.getChildAt(i);
                 if (tab.getVisibility() != View.VISIBLE) continue;
                 tab.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
                 total += tab.getMeasuredWidth();
+                ViewGroup.LayoutParams lp = tab.getLayoutParams();
+                if (lp instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+                    total += mlp.leftMargin + mlp.rightMargin;
+                }
             }
             return total;
         }
@@ -1005,13 +1034,22 @@ final class Md3 {
     /** A pill on the tab that is chosen, and nothing on the others. */
     private static void pills(ViewGroup strip, boolean on, float sides, float ends, int role) {
         float unit = strip.getResources().getDisplayMetrics().density;
+        boolean insideFrostedHolder = Design.frosted() && strip.getParent() instanceof View
+                && ((View) strip.getParent()).getTag(OURS) != null;
         for (int i = 0; i < strip.getChildCount(); i++) {
             View tab = strip.getChildAt(i);
             if (tab.isSelected() && on) {
-                Shape pill = wear(tab, PILL);
+                Shape pill = wear(tab, PILL, true);
+                pill.host = new WeakReference<View>(tab);
+                pill.avoidNestedGlass = insideFrostedHolder;
                 pill.left = pill.right = sides * unit;
                 pill.top = pill.bottom = ends * unit;
                 pill.dress(tab, role);
+                if (insideFrostedHolder) {
+                    int accent = Accent.colour();
+                    int base = Themes.isDark() ? 0x38FFFFFF : 0x24000000;
+                    pill.tint(NavBar.mix(base, (accent & 0x00FFFFFF) | 0x66000000, 0.45f));
+                }
             } else {
                 strip(tab);
             }
@@ -1317,6 +1355,12 @@ final class Md3 {
             }
         }
 
+        private float clampX(ViewGroup strip, float x, float w) {
+            int sw = strip.getWidth();
+            if (sw <= 0) return Math.max(0f, x);
+            return Math.max(1f, Math.min(x, Math.max(1f, sw - w - 1f)));
+        }
+
         void onScrolled(int position, float offset) {
             if (dragging) return;
             ViewGroup strip = host.get();
@@ -1327,12 +1371,12 @@ final class Md3 {
             if (a.getWidth() <= 0) return;
             View b = position + 1 < count ? strip.getChildAt(position + 1) : a;
             float d = strip.getResources().getDisplayMetrics().density;
-            float padX = 3f * d;
+            float padX = 2f * d;
             float t = Math.max(0f, Math.min(1f, offset));
-            float ax = a.getLeft() - padX;
             float aw = Math.max(24f * d, a.getWidth() + padX * 2f);
-            float bx = (b.getWidth() > 0 ? b.getLeft() : a.getLeft()) - padX;
+            float ax = clampX(strip, a.getLeft() - padX, aw);
             float bw = b.getWidth() > 0 ? Math.max(24f * d, b.getWidth() + padX * 2f) : aw;
+            float bx = b.getWidth() > 0 ? clampX(strip, b.getLeft() - padX, bw) : ax;
             targetX = ax + (bx - ax) * t;
             targetW = aw + (bw - aw) * t;
             scrolling = t > 0.001f && t < 0.999f;
@@ -1354,9 +1398,9 @@ final class Md3 {
             if (strip == null || index < 0 || index >= strip.getChildCount()) return;
             View tab = strip.getChildAt(index);
             float d = strip.getResources().getDisplayMetrics().density;
-            float padX = 3f * d;
-            targetX = tab.getLeft() - padX;
+            float padX = 2f * d;
             targetW = Math.max(24f * d, tab.getWidth() + padX * 2f);
+            targetX = clampX(strip, tab.getLeft() - padX, targetW);
             scrolling = false;
             swipeProgress = 0f;
             if (!initialized || tab.getWidth() <= 0) {
@@ -1416,7 +1460,10 @@ final class Md3 {
             float d = strip.getResources().getDisplayMetrics().density;
             Rect b = getBounds();
             float squashY = (scrolling || dragging) ? swipeProgress * 1.2f * d : 0f;
-            float stretch = dragging ? 6f * d : (scrolling ? swipeProgress * 10f * d : Math.min(7f * d, Math.abs(velX) * 0.006f));
+            boolean expressive = Design.isExpressive() || Design.glass();
+            float stretch = expressive
+                    ? (dragging ? 5f * d : (scrolling ? swipeProgress * 8f * d : Math.min(5f * d, Math.abs(velX) * 0.005f)))
+                    : 0f;
             // Vertically anchor & cap pill around tab text center so TikTok's "История" sub-pill never overlaps/jitters
             float centerY = b.exactCenterY();
             int sel = chosenIn(strip);
@@ -1436,46 +1483,54 @@ final class Md3 {
                 pTop = b.top + 2f * d;
                 pBot = Math.max(pTop + 24f * d, b.bottom - 2f * d);
             }
-            box.set(curX - stretch * 0.5f, pTop, curX + curW + stretch * 0.5f, pBot);
-            float r = box.height() / 2f;
+            float leftEdge = Math.max(1f, curX - stretch * 0.5f);
+            float rightEdge = Math.min(Math.max(leftEdge + 20f * d, b.right - 1f), curX + curW + stretch * 0.5f);
+            box.set(leftEdge, pTop, rightEdge, pBot);
+            float r = Design.isMaterialYou() ? Math.min(box.height() / 2f, 14f * d) : box.height() / 2f;
             boolean lightSurface = isTabTextDark(strip);
             boolean fastScroll = LiveGlass.isFastScrolling(strip);
+            boolean liveDrawn = false;
 
-            // Always paint a stable translucent frosted base first (never opaque solid black!)
-            fill.setStyle(Paint.Style.FILL);
-            if (lightSurface) {
-                fill.setShader(new android.graphics.LinearGradient(box.left, box.top, box.right, box.bottom,
-                        0xD8FFFFFF, 0xC4EDF2FC, android.graphics.Shader.TileMode.CLAMP));
-            } else {
-                fill.setShader(new android.graphics.LinearGradient(box.left, box.top, box.right, box.bottom,
-                        0x56262D42, 0x42161A26, android.graphics.Shader.TileMode.CLAMP));
-            }
-            canvas.drawRoundRect(box, r, r, fill);
-            fill.setShader(null);
-
-            if (!liveFailed && !fastScroll && !lightSurface && LiveGlass.available() && canvas.isHardwareAccelerated()
+            if ((Design.frosted() || !Design.isMaterialYou()) && !liveFailed && !fastScroll && LiveGlass.available() && canvas.isHardwareAccelerated()
                     && LiveGlass.worthIt(strip, box.left, box.top, box.width(), box.height())) {
                 try {
                     if (liveGlass == null) liveGlass = new LiveGlass();
-                    int tint = 0x38191E2D;
+                    int tint = lightSurface ? 0x26FFFFFF : 0x24141826;
                     int save = canvas.save();
                     canvas.translate(box.left, box.top);
-                    liveGlass.draw(canvas, strip, box.left, box.top, box.width(), box.height(), r, r, tint, true);
+                    liveDrawn = liveGlass.draw(canvas, strip, box.left, box.top, box.width(), box.height(), r, r, tint, true);
                     canvas.restoreToCount(save);
                 } catch (Throwable ignored) {
                     liveFailed = true;
                 }
             }
+            if (!liveDrawn) {
+                fill.setStyle(Paint.Style.FILL);
+                if (Design.isMaterialYou()) {
+                    int accent = Accent.colour();
+                    int base = lightSurface ? 0xE6FFFFFF : 0xCC1E2230;
+                    fill.setShader(null);
+                    fill.setColor(NavBar.mix(base, (accent & 0x00FFFFFF) | 0xFF000000, lightSurface ? 0.16f : 0.22f));
+                } else if (lightSurface) {
+                    fill.setShader(new android.graphics.LinearGradient(box.left, box.top, box.right, box.bottom,
+                            0xD0FFFFFF, 0xBCF0F4FC, android.graphics.Shader.TileMode.CLAMP));
+                } else {
+                    fill.setShader(new android.graphics.LinearGradient(box.left, box.top, box.right, box.bottom,
+                            0x48262D42, 0x38161A26, android.graphics.Shader.TileMode.CLAMP));
+                }
+                canvas.drawRoundRect(box, r, r, fill);
+                fill.setShader(null);
+            }
             // Specular highlight rim + subtle bottom shadow
-            rim.setStrokeWidth(Math.max(1.2f, d * 1.35f));
+            rim.setStrokeWidth(Math.max(1.1f, d * 1.25f));
             if (rimShader == null || shaderDark != !lightSurface || Math.abs(box.left - shaderL) > 0.5f
                     || Math.abs(box.right - shaderR) > 0.5f || Math.abs(box.top - shaderT) > 0.5f
                     || Math.abs(box.bottom - shaderB) > 0.5f) {
                 shaderL = box.left; shaderT = box.top; shaderR = box.right; shaderB = box.bottom;
                 shaderDark = !lightSurface;
                 int[] rimColors = lightSurface
-                        ? new int[]{0xFFFFFFFF, 0xAAFFFFFF, 0x36000000}
-                        : new int[]{0xECFFFFFF, 0x34FFFFFF, 0x868EB4FF};
+                        ? new int[]{0xF4FFFFFF, 0x80FFFFFF, 0x26000000}
+                        : new int[]{0xD8FFFFFF, 0x22FFFFFF, 0x62FFFFFF};
                 rimShader = new android.graphics.LinearGradient(box.left, box.top, box.right, box.bottom,
                         rimColors, null, android.graphics.Shader.TileMode.CLAMP);
             }

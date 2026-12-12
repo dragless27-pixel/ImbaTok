@@ -419,7 +419,8 @@ final class InboxMd3 {
             }
             composeVisibility(list);
             int fill = NavBar.mix(page, Accent.colour()|0xff000000, NavBar.bright(page)<.5f?.48f:.22f), on = Md3.ink(fill);
-            background(fab, fill, dp(list,18));fabLabel.setTextColor(on);fabIcon.setImageDrawable(SettingsGlyph.make("edit",on));
+            int fabR = dp(list, Design.isMaterialYou() ? 16 : 24);
+            background(fab, fill, fabR);fabLabel.setTextColor(on);fabIcon.setImageDrawable(SettingsGlyph.make("edit",on));
             View nav = named(root, "on6");
             if (nav != null && nav.isShown()) {
                 int[] at = new int[2], base = new int[2];nav.getLocationInWindow(at);content.getLocationInWindow(base);
@@ -752,8 +753,9 @@ final class InboxMd3 {
         session.keep(chip);nativeBackground(chip);
         ViewGroup group=(ViewGroup)chip;
         int page=Md3.behind(chip),ink=Md3.ink(page),fill=selected?NavBar.mix(page,Accent.colour()|0xff000000,.3f):Color.TRANSPARENT;
-        if(chip.getBackground()!=chip.getTag(PAINTED_BG))chip.setBackground(shape(fill,dp(chip,10)));
-        background(chip,fill,dp(chip,10));
+        int chipR = dp(chip, Design.isExpressive() ? 18 : 12);
+        if(chip.getBackground()!=chip.getTag(PAINTED_BG))chip.setBackground(shape(fill,chipR));
+        background(chip,fill,chipR);
         chip.setTag(PAINTED_BG,chip.getBackground());
         Drawable background=chip.getBackground();if(background instanceof GradientDrawable)((GradientDrawable)background).setStroke(selected?0:Math.max(1,dp(chip,1)),NavBar.mix(page,ink,.28f));
         boolean first=true;

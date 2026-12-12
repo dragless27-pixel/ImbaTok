@@ -379,10 +379,10 @@ public final class AvatarShape {
         Path made = new Path();
         switch (ALL[shape]) {
             case "rounded":
-                made.addRoundRect(new RectF(-1, -1, 1, 1), 0.44f, 0.44f, Path.Direction.CW);
+                made.addRoundRect(new RectF(-0.92f, -0.92f, 0.92f, 0.92f), 0.42f, 0.42f, Path.Direction.CW);
                 break;
             case "square":
-                made.addRect(-1, -1, 1, 1, Path.Direction.CW);
+                made.addRect(-0.92f, -0.92f, 0.92f, 0.92f, Path.Direction.CW);
                 break;
             case "heart":
                 // Two circles that overlap at the top and a point at the
@@ -415,10 +415,10 @@ public final class AvatarShape {
     /** How far from the centre a shape reaches in a direction, out of 1. Up is zero. */
     static float reach(String shape, double around) {
         switch (shape) {
-            case "cookie": return 0.92f + 0.08f * (float) Math.cos(9 * around);
-            case "clover": return 0.84f + 0.16f * (float) Math.cos(4 * around + Math.PI);
-            case "burst": return 0.90f + 0.10f * (float) Math.cos(12 * around);
-            case "sun": return 0.87f + 0.13f * (float) Math.cos(8 * around);
+            case "cookie": return 0.87f + 0.08f * (float) Math.cos(9 * around);
+            case "clover": return 0.80f + 0.14f * (float) Math.cos(4 * around + Math.PI);
+            case "burst": return 0.86f + 0.09f * (float) Math.cos(12 * around);
+            case "sun": return 0.83f + 0.12f * (float) Math.cos(8 * around);
             case "pentagon": return sided(5, around);
             case "hexagon": return sided(6, around);
             default: return 1f;

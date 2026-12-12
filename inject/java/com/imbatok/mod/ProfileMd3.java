@@ -34,7 +34,98 @@ final class ProfileMd3 {
 
     // tag keys of their own: the 0x4D6172.. ones are taken all over the mod
     private static final int ORDER = 0x7e0c05a0, ACTIONS = 0x7e0c05a2, CHIP = 0x7e0c05a3,
-            LOOK = 0x7e0c05a4, BUTTON_ROLE = 0x7e0c05a6, TINT = 0x7e0c05a7;
+            LOOK = 0x7e0c05a4, BUTTON_ROLE = 0x7e0c05a6, TINT = 0x7e0c05a7, BANNER = 0x7e0c05a8;
+
+    static final String KEY_BANNER_ON = "profile_banner_on";
+    static final String KEY_BANNER_STYLE = "profile_banner_style"; // 0=Accent, 1=Aurora, 2=Sunset, 3=Ocean, 4=Custom Image
+    static final String KEY_BANNER_HEIGHT = "profile_banner_height"; // 88..160 dp
+
+    static boolean bannerEnabled() {
+        try {
+            Context c = ImbaTok.context();
+            if (c == null) return false;
+            return c.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BANNER_ON, true);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    static void setBannerEnabled(boolean on) {
+        try {
+            Context c = ImbaTok.context();
+            if (c != null) c.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BANNER_ON, on).apply();
+            refresh();
+        } catch (Throwable ignored) {}
+    }
+
+    static int bannerStyle() {
+        try {
+            Context c = ImbaTok.context();
+            if (c == null) return 0;
+            return Math.max(0, Math.min(4, c.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE).getInt(KEY_BANNER_STYLE, 0)));
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    static void setBannerStyle(int style) {
+        try {
+            Context c = ImbaTok.context();
+            if (c != null) c.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_BANNER_STYLE, Math.max(0, Math.min(4, style))).apply();
+            cachedBanner = null;
+            refresh();
+        } catch (Throwable ignored) {}
+    }
+
+    static int bannerHeightDp() {
+        try {
+            Context c = ImbaTok.context();
+            if (c == null) return 112;
+            return Math.max(88, Math.min(160, c.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE).getInt(KEY_BANNER_HEIGHT, 112)));
+        } catch (Throwable ignored) {
+            return 112;
+        }
+    }
+
+    static void setBannerHeightDp(int dp) {
+        try {
+            Context c = ImbaTok.context();
+            if (c != null) c.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_BANNER_HEIGHT, Math.max(88, Math.min(160, dp))).apply();
+            refresh();
+        } catch (Throwable ignored) {}
+    }
+
+    static java.io.File bannerFile(Context c) {
+        java.io.File dir = new java.io.File(c.getFilesDir(), "imbatok");
+        if (!dir.isDirectory()) dir.mkdirs();
+        return new java.io.File(dir, "profile_banner.jpg");
+    }
+
+    private static volatile android.graphics.Bitmap cachedBanner;
+
+    static boolean saveBannerFromUri(Context c, android.net.Uri uri) {
+        if (c == null || uri == null) return false;
+        try (java.io.InputStream in = c.getContentResolver().openInputStream(uri)) {
+            if (in == null) return false;
+            android.graphics.Bitmap raw = android.graphics.BitmapFactory.decodeStream(in);
+            if (raw == null) return false;
+            int maxW = 1280;
+            android.graphics.Bitmap scaled = raw;
+            if (raw.getWidth() > maxW) {
+                int h = Math.max(1, Math.round(raw.getHeight() * (maxW / (float) raw.getWidth())));
+                scaled = android.graphics.Bitmap.createScaledBitmap(raw, maxW, h, true);
+                if (scaled != raw) raw.recycle();
+            }
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(bannerFile(c))) {
+                scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out);
+            }
+            cachedBanner = scaled;
+            setBannerStyle(4);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
 
     /** Hide or clean any injected profile action bar ("Изменить / Поделиться") when leaving the profile activity/screen. */
     static void onActivityPaused(android.app.Activity activity) {
@@ -101,7 +192,7 @@ final class ProfileMd3 {
     private static void arrange(ViewGroup column, int headId, int editId, int handleId, int collegeId, int tabsId) {
         Context c = column.getContext();
         rememberOrder(column);
-        View head = null, bio = ProfileParts.find(column, ProfileParts.BIO), highlights = null, actions = null, theirs = null;
+        View head = null, bio = ProfileParts.find(column, ProfileParts.BIO), highlights = null, actions = null, theirs = null, banner = null;
         View tools = ProfileParts.find(column, ProfileParts.TOOLS), ownTools = null;
         HorizontalScrollView chips = ProfileParts.scroll(tools);
         if (tools == null) {
@@ -122,7 +213,8 @@ final class ProfileMd3 {
         List<View> plates = new ArrayList<>(), others = new ArrayList<>();
         for (int i = 0; i < column.getChildCount(); i++) {
             View child = column.getChildAt(i);
-            if (child.getTag(ACTIONS) != null) actions = child;
+            if (child.getTag(BANNER) != null) banner = child;
+            else if (child.getTag(ACTIONS) != null) actions = child;
             else if (ProfileChips.own(child)) ownTools = child;
             else if (head == null && (ProfileHead.isHeader(child) || child.findViewById(headId) != null)) head = child;
             else if (ProfileVerdict.plate(child)) plates.add(child);
@@ -133,6 +225,10 @@ final class ProfileMd3 {
             else others.add(child);
         }
         if (head == null) return;
+        boolean showBanner = bannerEnabled();
+        if (showBanner && banner == null) banner = createBanner(c);
+        if (!showBanner && banner != null) { column.removeView(banner); banner = null; }
+        if (banner != null) styleBanner(banner, column);
         if (tools == null && !plates.isEmpty()) {
             tools = ownTools != null ? ownTools : ProfileChips.empty(c);
             chips = (HorizontalScrollView) tools;
@@ -155,6 +251,7 @@ final class ProfileMd3 {
         boolean compactPlates = chips != null && chipsFor(chips, plates);
 
         List<View> want = new ArrayList<>();
+        if (banner != null) want.add(banner);
         want.add(head);
         if (actions != null) want.add(actions);
         if (theirs != null) want.add(theirs);
@@ -189,7 +286,7 @@ final class ProfileMd3 {
                 ? (List<View>) column.getTag(ORDER) : new ArrayList<>();
         for (int i = 0; i < column.getChildCount(); i++) {
             View child = column.getChildAt(i);
-            if (child.getTag(ACTIONS) != null || ProfileChips.own(child) || was.contains(child)) continue;
+            if (child.getTag(BANNER) != null || child.getTag(ACTIONS) != null || ProfileChips.own(child) || was.contains(child)) continue;
             int at = was.size();
             for (int k = i + 1; k < column.getChildCount(); k++) {
                 int next = was.indexOf(column.getChildAt(k));
@@ -676,6 +773,65 @@ final class ProfileMd3 {
 
     // ------------------------------------------------------------ off again
 
+    private static View createBanner(Context c) {
+        ImageView view = new ImageView(c);
+        view.setTag(BANNER, Boolean.TRUE);
+        view.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        view.setClipToOutline(true);
+        return view;
+    }
+
+    private static void styleBanner(View view, ViewGroup column) {
+        float d = view.getResources().getDisplayMetrics().density;
+        int h = Math.round(bannerHeightDp() * d);
+        LinearLayout.LayoutParams lp = view.getLayoutParams() instanceof LinearLayout.LayoutParams
+                ? (LinearLayout.LayoutParams) view.getLayoutParams()
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h);
+        lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        lp.height = h;
+        int margin = Math.round(12 * d);
+        lp.setMargins(margin, Math.round(4 * d), margin, Math.round(8 * d));
+        view.setLayoutParams(lp);
+        final float radius = (Design.isMaterialYou() ? 16f : 24f) * d;
+        view.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
+            }
+        });
+        int style = bannerStyle();
+        ImageView iv = view instanceof ImageView ? (ImageView) view : null;
+        if (style == 4 && iv != null) {
+            if (cachedBanner == null) {
+                java.io.File f = bannerFile(view.getContext());
+                if (f.isFile()) cachedBanner = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+            }
+            if (cachedBanner != null) {
+                iv.setImageBitmap(cachedBanner);
+                view.setBackground(null);
+                return;
+            }
+        }
+        if (iv != null) iv.setImageDrawable(null);
+        int accent = Accent.colour() | 0xFF000000;
+        int c1, c2, c3;
+        if (style == 1) { // Aurora
+            c1 = 0xFF2E1065; c2 = 0xFF0EA5E9; c3 = 0xFF10B981;
+        } else if (style == 2) { // Sunset Vice
+            c1 = 0xFF7C2D12; c2 = 0xFFEC4899; c3 = 0xFF8B5CF6;
+        } else if (style == 3) { // Ocean Depth
+            c1 = 0xFF0F172A; c2 = 0xFF1D4ED8; c3 = 0xFF06B6D4;
+        } else { // Dynamic Accent
+            int page = Md3.behind(column);
+            boolean dark = NavBar.bright(page) < 0.5f;
+            c1 = NavBar.mix(page, accent, dark ? 0.55f : 0.35f);
+            c2 = accent;
+            c3 = NavBar.mix(accent, dark ? 0xFF000000 : 0xFFFFFFFF, 0.28f);
+        }
+        GradientDrawable grad = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c1, c2, c3});
+        grad.setCornerRadius(radius);
+        view.setBackground(grad);
+    }
+
     private static void undo(ViewGroup column) {
         Object order = column.getTag(ORDER);
         if (!(order instanceof List)) return;
@@ -683,7 +839,7 @@ final class ProfileMd3 {
         column.setTag(ORDER, null);
         for (int i = column.getChildCount() - 1; i >= 0; i--) {
             View child = column.getChildAt(i);
-            if (child.getTag(ACTIONS) != null || ProfileChips.own(child)) column.removeViewAt(i);
+            if (child.getTag(BANNER) != null || child.getTag(ACTIONS) != null || ProfileChips.own(child)) column.removeViewAt(i);
         }
         @SuppressWarnings("unchecked") List<View> was = (List<View>) order;
         for (View v : was) if (v.getParent() == column) column.bringChildToFront(v);

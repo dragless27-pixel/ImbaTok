@@ -24,7 +24,7 @@ final class Design {
     private Design() {}
 
     /**
-     * The style in use: one of the three built in, or one somebody made in a .mtui
+     * The style in use: one of the built-ins, or one somebody made in a .imbastyle
      * file (UiStyle). Everything that differs between styles reads its numbers here.
      */
     static UiStyle style() {
@@ -38,10 +38,13 @@ final class Design {
     }
 
     private static UiStyle builtIn(String key) {
-        return "glass".equals(key)?UiStyle.LIQUID:"fluent".equals(key)?UiStyle.ACRYLIC:UiStyle.MATERIAL;
+        return "glass".equals(key) ? UiStyle.LIQUID
+                : "fluent".equals(key) ? UiStyle.ACRYLIC
+                : "material_you".equals(key) ? UiStyle.MATERIAL_YOU
+                : UiStyle.EXPRESSIVE;
     }
 
-    /** What is chosen: "md3", "glass", "fluent", or "custom:" and an installed style's id. */
+    /** What is chosen: "md3", "material_you", "glass", "fluent", or "custom:" and an installed style's id. */
     static String key() {
         String known=chosen;
         if(known!=null)return known;
@@ -59,8 +62,16 @@ final class Design {
     }
 
     static boolean valid(String key) {
-        if("md3".equals(key) || "glass".equals(key) || "fluent".equals(key))return true;
+        if("md3".equals(key) || "material_you".equals(key) || "glass".equals(key) || "fluent".equals(key))return true;
         return UiStyle.custom(key) && UiStyle.load(ImbaTok.context(),key)!=null;
+    }
+    static boolean isExpressive() {
+        UiStyle s = style();
+        return s.base == UiStyle.MD3 && ("md3".equals(key()) || s.bounce >= 1.0f);
+    }
+    static boolean isMaterialYou() {
+        UiStyle s = style();
+        return s.base == UiStyle.MD3 && ("material_you".equals(key()) || s.bounce < 1.0f);
     }
     static boolean glass() { return style().base==UiStyle.GLASS; }
     static boolean fluent() { return style().base==UiStyle.FLUENT; }
@@ -69,6 +80,52 @@ final class Design {
     static boolean controlsGlass() { return style().controls==UiStyle.GLASS; }
     static boolean controlsFluent() { return style().controls==UiStyle.FLUENT; }
     static boolean controlsFrosted() { return controlsGlass() || controlsFluent(); }
+
+    // --------------------------------------------------------- Liquid Glass live optics tuning
+    static final String KEY_GLASS_BLUR = "glass_blur";
+    static final String KEY_GLASS_REFRACT = "glass_refraction";
+    static final String KEY_GLASS_DISPERSION = "glass_dispersion";
+    static final String KEY_GLASS_TINT = "glass_tint";
+    static final String KEY_GLASS_SPECULAR = "glass_specular";
+    static final String KEY_GLASS_TOUCH = "glass_touch_glow";
+
+    private static float glassPref(String key, float fallback) {
+        Context c = ImbaTok.context();
+        if (c == null) return fallback;
+        return c.getSharedPreferences(ImbaTok.PREFS, 0).getFloat(key, fallback);
+    }
+
+    static float glassBlur() { return Math.max(0.2f, Math.min(2.6f, glassPref(KEY_GLASS_BLUR, style().blur))); }
+    static float glassRefraction() { return Math.max(0f, Math.min(2.2f, glassPref(KEY_GLASS_REFRACT, style().refraction))); }
+    static float glassDispersion() { return Math.max(0f, Math.min(0.28f, glassPref(KEY_GLASS_DISPERSION, style().dispersion))); }
+    static float glassTint() { return Math.max(0.02f, Math.min(0.75f, glassPref(KEY_GLASS_TINT, style().tint))); }
+    static float glassSpecular() { return Math.max(0f, Math.min(2.0f, glassPref(KEY_GLASS_SPECULAR, 1.0f))); }
+    static boolean glassTouchGlow() {
+        Context c = ImbaTok.context();
+        return c == null || c.getSharedPreferences(ImbaTok.PREFS, 0).getBoolean(KEY_GLASS_TOUCH, true);
+    }
+
+    static void setGlassFloat(Context context, String key, float value) {
+        if (context == null) return;
+        context.getSharedPreferences(ImbaTok.PREFS, 0).edit().putFloat(key, value).apply();
+        OPTICS.clear();
+        GlassBackdrop.changed();
+    }
+
+    static void setGlassTouchGlow(Context context, boolean on) {
+        if (context == null) return;
+        context.getSharedPreferences(ImbaTok.PREFS, 0).edit().putBoolean(KEY_GLASS_TOUCH, on).apply();
+    }
+
+    static void resetGlassTuning(Context context) {
+        if (context == null) return;
+        context.getSharedPreferences(ImbaTok.PREFS, 0).edit()
+                .remove(KEY_GLASS_BLUR).remove(KEY_GLASS_REFRACT).remove(KEY_GLASS_DISPERSION)
+                .remove(KEY_GLASS_TINT).remove(KEY_GLASS_SPECULAR).remove(KEY_GLASS_TOUCH)
+                .apply();
+        OPTICS.clear();
+        GlassBackdrop.changed();
+    }
 
     static void choose(Context context,String key) {
         if(!valid(key))throw new IllegalArgumentException("Unknown interface style");

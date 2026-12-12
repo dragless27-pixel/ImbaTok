@@ -44,10 +44,10 @@ public final class Badges {
      * and nobody could decide anything about their own. So there is a small
      * service instead, and it answers with the same shape the file had.
      */
-    public static final String SERVER = "https://imbatok.example.com/api";
+    public static final String SERVER = "";
 
-    private static final String SOURCE = SERVER + "/badges";
-    private static final String FILES = SERVER + "/icon/";
+    private static final String SOURCE = SERVER.length() == 0 ? "" : SERVER + "/badges";
+    private static final String FILES = SERVER.length() == 0 ? "" : SERVER + "/icon/";
 
     private static final long EVERY = 2 * 60 * 1000L;
 
@@ -279,6 +279,7 @@ public static final String KEY = "badges_on";
     }
 
     private static void refresh(final Context context) {
+        if (SERVER.length() == 0) return;
         Net.away("badges", new Runnable() {
             @Override
             public void run() {
@@ -505,6 +506,7 @@ public static final String KEY = "badges_on";
             cache.delete();
         }
 
+        if (SERVER.length() == 0) return null;
         Net.away("badge picture", new Runnable() {
             @Override
             public void run() {

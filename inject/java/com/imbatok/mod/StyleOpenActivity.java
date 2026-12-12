@@ -6,7 +6,7 @@ import android.net.Uri;
 import android.os.Bundle;
 
 /**
- * What a file manager opens a .mtui with. It shows nothing itself: the file goes to the
+ * What a file manager opens a .imbastyle with. It shows nothing itself: the file goes to the
  * mod's settings, which show the style and ask before installing it.
  */
 public final class StyleOpenActivity extends Activity {

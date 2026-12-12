@@ -38,6 +38,7 @@ public final class RailStyle {
     public static final String KEY_FOLLOW_SHAPE = "rail_follow_shape";
     public static final String KEY_SCALE = "rail_scale"; // 80..120 (%)
     public static final String KEY_ALPHA = "rail_alpha"; // 20..100 (%)
+    public static final String KEY_SPACING = "rail_spacing"; // 0..12 (dp)
 
     public static final String[] SHAPES = {
             "none", "circle", "rounded", "clover", "burst", "sun", "pentagon", "pill"
@@ -54,7 +55,7 @@ public final class RailStyle {
     public static final int BG_TONAL = 2;
 
     private static volatile String cShape, cDiscShape, cFollowShape, cLikeIcon;
-    private static volatile int cBgMode = -1, cScale = -1, cAlpha = -1;
+    private static volatile int cBgMode = -1, cScale = -1, cAlpha = -1, cSpacing = -1;
     private static volatile Boolean cDiscSpin;
 
     private static SharedPreferences prefs() {
@@ -64,7 +65,7 @@ public final class RailStyle {
 
     static void reloadSettings() {
         cShape = cDiscShape = cFollowShape = cLikeIcon = null;
-        cBgMode = cScale = cAlpha = -1;
+        cBgMode = cScale = cAlpha = cSpacing = -1;
         cDiscSpin = null;
     }
 
@@ -182,6 +183,21 @@ public final class RailStyle {
         cAlpha = Math.max(20, Math.min(100, v));
         SharedPreferences p = prefs();
         if (p != null) p.edit().putInt(KEY_ALPHA, cAlpha).apply();
+        FeedRail.restyle();
+    }
+
+    public static int spacingDp() {
+        if (cSpacing >= 0) return cSpacing;
+        SharedPreferences p = prefs();
+        if (p == null) return 4;
+        cSpacing = Math.max(0, Math.min(12, p.getInt(KEY_SPACING, 4)));
+        return cSpacing;
+    }
+
+    public static void setSpacingDp(int v) {
+        cSpacing = Math.max(0, Math.min(12, v));
+        SharedPreferences p = prefs();
+        if (p != null) p.edit().putInt(KEY_SPACING, cSpacing).apply();
         FeedRail.restyle();
     }
 
@@ -332,6 +348,22 @@ public final class RailStyle {
 
         if (kind == 3) {
             dressDiscFromSlot(slot);
+        }
+        // Keep count labels ("17,5 тыс.") comfortably clear of shaped rail containers
+        nudgeCountLabel(host != null ? host : slot, icon, d, !"none".equals(sh) && validHost);
+    }
+
+    private static void nudgeCountLabel(View container, ImageView icon, float d, boolean active) {
+        if (!(container instanceof ViewGroup)) return;
+        float push = active ? spacingDp() * d : 0f;
+        ViewGroup g = (ViewGroup) container;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View child = g.getChildAt(i);
+            if (child instanceof android.widget.TextView && child != icon && child.getVisibility() == View.VISIBLE) {
+                if (icon == null || child.getTop() >= icon.getBottom() - 6f * d) {
+                    if (Math.abs(child.getTranslationY() - push) > 0.5f) child.setTranslationY(push);
+                }
+            }
         }
     }
 
@@ -659,7 +691,8 @@ public final class RailStyle {
             float h = Math.max(1f, b.height() - pT - pB);
             float cx = b.left + pL + w / 2f;
             float cy = b.top + pT + h / 2f;
-            float r = Math.min(w, h) * 0.44f;
+            float d = v != null ? v.getResources().getDisplayMetrics().density : 3f;
+            float r = Math.min(24f * d, Math.min(w, h) * 0.34f);
             paint.setColor(active ? activeColor : inactiveColor);
             drawLikeGlyph(canvas, style, cx, cy, r, active, activeColor, inactiveColor, paint);
         }
@@ -687,11 +720,17 @@ public final class RailStyle {
             Rect b = getBounds();
             if (b.isEmpty() || b.width() > 36f * d || b.height() > 36f * d) return;
             float cx = b.centerX(), cy = b.centerY();
-            float r = Math.min(b.width(), b.height()) * 0.5f;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Accent.colour());
+            float r = Math.min(b.width(), b.height()) * 0.46f;
+            // Subtle dark cutout halo separates the '+' badge from Cookie/Clover avatars
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.5f, 1.5f * d));
+            paint.setColor(0x990E1017);
             path.reset();
             AvatarShape.addNamedShape(path, followShape(), cx, cy, r);
+            canvas.drawPath(path, paint);
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Accent.colour());
             canvas.drawPath(path, paint);
         }
 
@@ -781,13 +820,14 @@ public final class RailStyle {
             if (!isRightRailView(hView, d, 28f, 76f, 28f, 112f)) return;
             if (b.width() > 76f * d) return;
             float scale = scalePct() / 100f;
-            float size = Math.min(52f * d, Math.max(36f * d, Math.min(b.width(), 44f * d))) * scale;
+            float size = Math.min(46f * d, Math.max(32f * d, Math.min(b.width(), 40f * d)) * scale);
             float cx = b.centerX();
-            float cy = b.top + Math.min(b.height() * 0.42f, 23f * d);
+            float cy = b.top + Math.min(b.height() * 0.38f, 21f * d);
             ImageView iv = iconRef == null ? null : iconRef.get();
             if (iv != null && iv.isAttachedToWindow() && iv.getWidth() > 0 && iv.getHeight() > 0) {
-                float icx = iv.getWidth() / 2f;
-                float icy = iv.getHeight() / 2f;
+                int pL = iv.getPaddingLeft(), pT = iv.getPaddingTop();
+                float icx = pL + (iv.getWidth() - pL - iv.getPaddingRight()) / 2f;
+                float icy = pT + (iv.getHeight() - pT - iv.getPaddingBottom()) / 2f;
                 View cur = iv;
                 for (int step = 0; step < 5 && cur != null && cur != hView; step++) {
                     icx += cur.getLeft() + cur.getTranslationX();
@@ -807,7 +847,7 @@ public final class RailStyle {
 
             path.reset();
             if ("pill".equals(sh)) {
-                box.set(cx - r * 0.88f, cy - r * 1.08f, cx + r * 0.88f, cy + r * 1.08f);
+                box.set(cx - r * 0.88f, cy - r * 1.00f, cx + r * 0.88f, cy + r * 1.00f);
                 path.addRoundRect(box, r * 0.88f, r * 0.88f, Path.Direction.CW);
             } else if ("circle".equals(sh)) {
                 path.addCircle(cx, cy, r, Path.Direction.CW);
@@ -886,19 +926,20 @@ public final class RailStyle {
             p.close();
             canvas.drawPath(p, paint);
         } else {
-            // Smooth heart (tiktok / instagram / twitter)
-            float k = "instagram".equals(style) ? 0.92f : 1.0f;
-            p.moveTo(cx, cy + r * 0.68f * k);
-            p.cubicTo(cx - r * 0.95f * k, cy + r * 0.1f, cx - r * 0.95f * k, cy - r * 0.72f * k, cx, cy - r * 0.28f * k);
-            p.cubicTo(cx + r * 0.95f * k, cy - r * 0.72f * k, cx + r * 0.95f * k, cy + r * 0.1f, cx, cy + r * 0.68f * k);
+            // Optically centered heart (shifted -0.09r vertically so centroid matches cx, cy)
+            float k = "instagram".equals(style) ? 0.90f : ("twitter".equals(style) ? 0.82f : 0.96f);
+            float oy = cy - r * 0.08f;
+            p.moveTo(cx, oy + r * 0.66f * k);
+            p.cubicTo(cx - r * 0.95f * k, oy + r * 0.08f, cx - r * 0.95f * k, oy - r * 0.70f * k, cx, oy - r * 0.26f * k);
+            p.cubicTo(cx + r * 0.95f * k, oy - r * 0.70f * k, cx + r * 0.95f * k, oy + r * 0.08f, cx, oy + r * 0.66f * k);
             p.close();
             canvas.drawPath(p, paint);
             if ("twitter".equals(style) && active) {
                 Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
                 ring.setStyle(Paint.Style.STROKE);
-                ring.setStrokeWidth(Math.max(1f, r * 0.1f));
-                ring.setColor((activeColor & 0x00FFFFFF) | 0x88000000);
-                canvas.drawCircle(cx, cy, r * 1.08f, ring);
+                ring.setStrokeWidth(Math.max(1f, r * 0.11f));
+                ring.setColor((activeColor & 0x00FFFFFF) | 0x99000000);
+                canvas.drawCircle(cx, cy, r * 0.92f, ring);
             }
         }
     }
@@ -970,68 +1011,128 @@ public final class RailStyle {
 
             for (int i = 0; i < 5; i++) {
                 float cx = 20 * d + step * (i + 0.5f);
-                float r = 20 * d * (scalePct() / 100f);
-                if (!"none".equals(sh)) {
+                float r = 19 * d * (scalePct() / 100f);
+                // Slot 3 (Follow '+') and Slot 4 (Music disc) are standalone badges/discs without a double rail container
+                if (i < 3 && !"none".equals(sh)) {
                     paint.setStyle(Paint.Style.FILL);
+                    paint.setShader(null);
                     paint.setColor(containerFillColor());
                     path.reset();
                     if ("pill".equals(sh)) {
-                        RectF pr = new RectF(cx - r * 0.9f, cy - r * 1.1f, cx + r * 0.9f, cy + r * 1.1f);
-                        path.addRoundRect(pr, r * 0.9f, r * 0.9f, Path.Direction.CW);
+                        RectF pr = new RectF(cx - r * 0.88f, cy - r * 1.00f, cx + r * 0.88f, cy + r * 1.00f);
+                        path.addRoundRect(pr, r * 0.88f, r * 0.88f, Path.Direction.CW);
                     } else if ("circle".equals(sh)) {
                         path.addCircle(cx, cy, r, Path.Direction.CW);
                     } else {
                         AvatarShape.addNamedShape(path, sh, cx, cy, r);
                     }
                     canvas.drawPath(path, paint);
+                    if (mode == BG_LIQUID_GLASS || mode == BG_MATERIAL_YOU) {
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(Math.max(1f, d * (mode == BG_LIQUID_GLASS ? 1.25f : 0.85f)));
+                        paint.setColor(mode == BG_LIQUID_GLASS ? 0xAAFFFFFF : 0x55FFFFFF);
+                        canvas.drawPath(path, paint);
+                    }
                 }
 
                 float gr = 10 * d;
                 int iconInk = darkInkOnContainer() ? 0xFF14151B : 0xFFFFFFFF;
                 int activeLikeInk = darkInkOnContainer() && NavBar.bright(Accent.colour() | 0xFF000000) >= 0.62f
                         ? Expressive.mix(Accent.colour(), 0xFF14151B, 0.38f) : Accent.colour();
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeJoin(Paint.Join.ROUND);
                 if (i == 0) {
                     canvas.save();
                     canvas.scale(likePulse, likePulse, cx, cy);
                     drawLikeGlyph(canvas, likeIcon(), cx, cy, gr, liked, activeLikeInk, iconInk, paint);
                     canvas.restore();
                 } else if (i == 1) {
-                    // Comment bubble
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(1.8f * d);
+                    // Real speech bubble with bottom-left tail & 3 dots
+                    paint.setStyle(Paint.Style.FILL);
                     paint.setColor(iconInk);
-                    canvas.drawCircle(cx, cy - 1 * d, gr * 0.78f, paint);
+                    path.reset();
+                    float bw = gr * 0.92f, bh = gr * 0.78f;
+                    RectF bubble = new RectF(cx - bw, cy - bh, cx + bw, cy + bh * 0.82f);
+                    path.addRoundRect(bubble, bh * 0.65f, bh * 0.65f, Path.Direction.CW);
+                    path.moveTo(cx - bw * 0.45f, cy + bh * 0.62f);
+                    path.lineTo(cx - bw * 0.76f, cy + bh * 1.08f);
+                    path.lineTo(cx - bw * 0.05f, cy + bh * 0.74f);
+                    path.close();
+                    canvas.drawPath(path, paint);
+                    paint.setColor(darkInkOnContainer() ? 0xFFFFFFFF : 0xFF181A24);
+                    float dr = gr * 0.12f;
+                    canvas.drawCircle(cx - gr * 0.38f, cy - gr * 0.06f, dr, paint);
+                    canvas.drawCircle(cx, cy - gr * 0.06f, dr, paint);
+                    canvas.drawCircle(cx + gr * 0.38f, cy - gr * 0.06f, dr, paint);
                 } else if (i == 2) {
-                    // Bookmark
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(1.8f * d);
+                    // Real ribbon bookmark with crisp bottom V-notch
+                    paint.setStyle(Paint.Style.FILL);
                     paint.setColor(iconInk);
-                    canvas.drawRect(cx - gr * 0.5f, cy - gr * 0.7f, cx + gr * 0.5f, cy + gr * 0.7f, paint);
+                    path.reset();
+                    float rw = gr * 0.66f, rh = gr * 0.88f;
+                    path.moveTo(cx - rw, cy - rh * 0.80f);
+                    path.quadTo(cx - rw, cy - rh, cx - rw * 0.65f, cy - rh);
+                    path.lineTo(cx + rw * 0.65f, cy - rh);
+                    path.quadTo(cx + rw, cy - rh, cx + rw, cy - rh * 0.80f);
+                    path.lineTo(cx + rw, cy + rh);
+                    path.lineTo(cx, cy + rh * 0.48f);
+                    path.lineTo(cx - rw, cy + rh);
+                    path.close();
+                    canvas.drawPath(path, paint);
                 } else if (i == 3) {
-                    // Follow + / check morph badge
+                    // Follow '+' badge morphing smoothly into a crisp checkmark (not X)
                     paint.setStyle(Paint.Style.FILL);
                     paint.setColor(Accent.colour());
                     path.reset();
-                    AvatarShape.addNamedShape(path, followShape(), cx, cy, gr * 1.1f);
+                    AvatarShape.addNamedShape(path, followShape(), cx, cy, gr * 1.15f);
                     canvas.drawPath(path, paint);
                     paint.setStyle(Paint.Style.STROKE);
                     paint.setStrokeWidth(2f * d);
                     paint.setColor(NavBar.bright(Accent.colour() | 0xFF000000) >= 0.58f ? 0xFF14151B : 0xFFFFFFFF);
-                    canvas.save();
-                    canvas.rotate(followMorph * 45f, cx, cy);
-                    float arm = gr * 0.55f * (1f - followMorph * 0.25f);
-                    canvas.drawLine(cx - arm, cy, cx + arm, cy, paint);
-                    canvas.drawLine(cx, cy - arm, cx, cy + arm, paint);
-                    canvas.restore();
+                    float m = Math.max(0f, Math.min(1f, followMorph));
+                    if (m < 0.5f) {
+                        float t = 1f - m * 2f;
+                        float arm = gr * 0.52f * t;
+                        canvas.drawLine(cx - arm, cy, cx + arm, cy, paint);
+                        canvas.drawLine(cx, cy - arm, cx, cy + arm, paint);
+                    } else {
+                        float t = (m - 0.5f) * 2f;
+                        path.reset();
+                        path.moveTo(cx - gr * 0.45f, cy + gr * 0.02f);
+                        path.lineTo(cx - gr * 0.10f, cy + gr * 0.36f * t);
+                        path.lineTo(cx + gr * 0.48f * t, cy - gr * 0.34f * t);
+                        canvas.drawPath(path, paint);
+                    }
                 } else {
-                    // Music disc
+                    // Music disc with vinyl grooves and spin
+                    String ds = discShape();
+                    float dr = gr * 1.35f;
                     paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(0xFF22222A);
+                    paint.setColor(0xFF1C1E28);
                     path.reset();
-                    AvatarShape.addNamedShape(path, discShape(), cx, cy, gr * 1.25f);
-                    canvas.drawPath(path, paint);
-                    paint.setColor(Accent.colour());
-                    canvas.drawCircle(cx, cy, gr * 0.42f, paint);
+                    if ("vinyl".equals(ds)) {
+                        canvas.drawCircle(cx, cy, dr, paint);
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(1.1f * d);
+                        paint.setColor(0x55FFFFFF);
+                        canvas.drawCircle(cx, cy, dr * 0.78f, paint);
+                        canvas.drawCircle(cx, cy, dr * 0.56f, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(Accent.colour());
+                        canvas.drawCircle(cx, cy, dr * 0.32f, paint);
+                        paint.setColor(0xFF14161F);
+                        canvas.drawCircle(cx, cy, dr * 0.11f, paint);
+                    } else {
+                        AvatarShape.addNamedShape(path, ds, cx, cy, dr);
+                        canvas.drawPath(path, paint);
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(1.8f * d);
+                        paint.setColor(Accent.colour());
+                        canvas.drawPath(path, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(Accent.colour());
+                        canvas.drawCircle(cx, cy, dr * 0.34f, paint);
+                    }
                 }
             }
         }

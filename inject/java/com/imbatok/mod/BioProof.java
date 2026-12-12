@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * way of saving a bio, called with the code on the end, and called again
  * afterwards with the text that was there before.
  *
- * It came from ttcuz, where it proved an account to a different server. The
+ * Automated account proof: the old bio is written to disk before anything is changed,
  * care it takes is the part worth keeping: the old bio is written to disk
  * before anything is changed, and only the exact text this put there is ever
  * replaced, so a bio somebody edited in the meantime is left alone.

@@ -7,8 +7,8 @@ import android.widget.EditText;
 import com.imbatok.mod.textanim.Main;
 
 /**
- * Typing animation: «Анимация текста» 12.8 by @mihailkotovski and @mishabotov, which was a
- * ttcuz plugin, built into ImbaTok in place of the old TypingAnim. The switch stays the old
+ * Typing animation engine built into ImbaTok. The preference key remains typing_anim;
+ * detailed animation parameters live in its dedicated settings panel.
  * one (typing_anim); everything else is the animation's own settings screen.
  *
  * Fields are picked up when the focus comes to them, never by walking the screen.

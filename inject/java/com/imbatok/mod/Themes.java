@@ -267,22 +267,88 @@ public final class Themes {
         forget();
     }
 
-    /** The accent each ready theme brings: TikTok's own, a clear blue, Vice City's neon pink. */
+    static final int PRESET_COUNT = 9;
+
+    static String presetName(int chosen) {
+        switch (chosen) {
+            case 0: return Local.of("Классика");
+            case 1: return Local.of("Синий океан");
+            case 2: return Local.of("Неоновый закат");
+            case 3: return Local.of("OLED Ночь");
+            case 4: return Local.of("ImbaTok Неон");
+            case 5: return Local.of("Аврора");
+            case 6: return Local.of("Нордический лёд");
+            case 7: return Local.of("Изумруд");
+            case 8: return Local.of("Сакура");
+            default: return Local.of("Тема");
+        }
+    }
+
+    /** [background, card, accent, text] for visual preview circles in Theme Studio. */
+    static int[] presetPreview(int chosen, boolean dark) {
+        int bg = presetBackground(chosen, dark);
+        int accent = presetAccent(chosen);
+        if (accent == 0) accent = Accent.TIKTOK;
+        int text = presetText(chosen, dark);
+        int card = Expressive.mix(bg, dark ? 0xFFFFFFFF : 0xFF000000, 0.08f);
+        return new int[]{bg, card, accent, text};
+    }
+
+    /** The accent each ready theme brings. */
     private static int presetAccent(int chosen) {
-        return chosen == 1 ? 0xFF3D8BFF : chosen == 2 ? 0xFFFF4FA3 : 0;
+        switch (chosen) {
+            case 1: return 0xFF3B82F6;
+            case 2: return 0xFFFF4FA3;
+            case 3: return 0xFF7C5CFF;
+            case 4: return 0xFF8B5CF6;
+            case 5: return 0xFF06B6D4;
+            case 6: return 0xFF60A5FA;
+            case 7: return 0xFF10B981;
+            case 8: return 0xFFF472B6;
+            default: return 0;
+        }
     }
 
     private static int presetBackground(int chosen, boolean dark) {
-        return dark
-                ? (chosen == 1 ? 0xFF0D1B2A : chosen == 2 ? 0xFF1B1030 : 0xFF161823)
-                : (chosen == 1 ? 0xFFEAF3FA : chosen == 2 ? 0xFFFCE8F3 : 0xFFF8F8F8);
+        if (dark) {
+            switch (chosen) {
+                case 1: return 0xFF0B1626;
+                case 2: return 0xFF1B1030;
+                case 3: return 0xFF000000;
+                case 4: return 0xFF0C0A18;
+                case 5: return 0xFF091A22;
+                case 6: return 0xFF111827;
+                case 7: return 0xFF071A14;
+                case 8: return 0xFF1E101B;
+                default: return 0xFF12141E;
+            }
+        } else {
+            switch (chosen) {
+                case 1: return 0xFFEAF3FA;
+                case 2: return 0xFFFCE8F3;
+                case 3: return 0xFFF4F5F8;
+                case 4: return 0xFFF3EEFF;
+                case 5: return 0xFFE8FAFC;
+                case 6: return 0xFFF1F5F9;
+                case 7: return 0xFFECFDF5;
+                case 8: return 0xFFFDF2F8;
+                default: return 0xFFF8F9FC;
+            }
+        }
     }
 
     private static int presetText(int chosen, boolean dark) {
-        return dark ? 0xFFFFFFFF : chosen == 2 ? 0xFF2A1240 : 0xFF161823;
+        if (dark) return 0xFFF8FAFC;
+        switch (chosen) {
+            case 2: return 0xFF2A1240;
+            case 4: return 0xFF1A103D;
+            case 7: return 0xFF064E3B;
+            case 8: return 0xFF500724;
+            default: return 0xFF111827;
+        }
     }
 
-    /** 0 classic, 1 blue, 2 Vice City (the GTA VI release): night violet or sunset pink, with a neon pink accent. */
+    /** Apply one of the curated ready themes (with gradients on sunset/neon/aurora). */
     public static void preset(int chosen) {
         boolean dark = isDark();
         int background = presetBackground(chosen, dark);
@@ -293,9 +359,10 @@ public final class Themes {
         SharedPreferences p = prefs();
         if (p != null) p.edit().putBoolean(KEY_ON, true)
                 .putBoolean(KEY_MATERIAL, false)
+                .putBoolean(KEY_AMOLED, chosen == 3 && dark)
                 .putInt(modeKey(KEY_BACKGROUND, dark), background)
                 .putInt(modeKey(KEY_TEXT, dark), text)
-                .putInt(KEY_STRENGTH, 100).putBoolean(KEY_GRADIENT, chosen == 2).putInt(KEY_PRESET, chosen).apply();
+                .putInt(KEY_STRENGTH, 100).putBoolean(KEY_GRADIENT, chosen == 2 || chosen == 4 || chosen == 5).putInt(KEY_PRESET, chosen).apply();
         forget();
     }
 
@@ -825,7 +892,7 @@ public final class Themes {
     // theme. A shape or a stack costs something to look inside, a screen has
     // thousands of views, and nearly all of them are exactly as they were a
     // moment ago -- so the ones that are, are passed over.
-    private static final int WORE = 0x4D617270;   // "Marp"
+    private static final int WORE = 0x4D617270;   // Resource-like tag id
     private static final int UNDER = 0x4D617271;
 
     private static void walk(View view, int depth) {

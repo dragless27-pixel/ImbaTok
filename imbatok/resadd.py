@@ -538,8 +538,8 @@ def add_adaptive_into_app_package(
     targets: Dict[Tuple[int, int, int], Tuple[int, List[Tuple[int, Optional[int]]]]] = {}
     if has_vectors:
         targets[(drawable_tid, 0, 0)] = (old_d_count, layer_default_items)
-    targets[(drawable_tid, DENSITY_XXXHIGH, 0)] = (old_d_count, layer_xxxhdpi_items)
-    targets[(mipmap_tid, DENSITY_MDPI, 0)] = (old_m_count, mipmap_mdpi_items)
+    targets[(drawable_tid, DENSITY_XXXHIGH, 4)] = (old_d_count, layer_xxxhdpi_items)
+    targets[(mipmap_tid, DENSITY_MDPI, 4)] = (old_m_count, mipmap_mdpi_items)
     targets[(mipmap_tid, DENSITY_ANY, 26)] = (old_m_count, mipmap_anydpi_items)
 
     # Parse all sub-chunks into list so we can update in place and insert missing configs in canonical type order

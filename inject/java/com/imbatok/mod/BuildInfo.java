@@ -7,4 +7,6 @@ final class BuildInfo {
     static final int TOTAL_DEX = 53;
     static final int REWRITES = 56756;
     static final int STATIC_TARGETS = 2;
+    static final String CRASH_WEBHOOK = "";
+    static final String CRASH_GH_TOKEN = "";
 }

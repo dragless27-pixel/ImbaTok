@@ -217,18 +217,8 @@ def main() -> None:
     bg_light = make_glow_bg(SZ, (246, 245, 250), (165, 110, 245, 34))
     # 3. Material You Dynamic
     bg_m3 = make_glow_bg(SZ, (48, 36, 74), (155, 120, 255, 65))
-    # 4. Liquid Glass (glass plate on opaque background layer so foreground stays inside 66/108dp safe zone)
-    bg_glass = make_gradient_bg(SZ, (24, 30, 48), (12, 14, 22))
-    glass_plate = Image.new("RGBA", (SZ, SZ), (0, 0, 0, 0))
-    pad = int(round(SZ * 0.14))
-    ImageDraw.Draw(glass_plate).rounded_rectangle(
-        (pad, pad, SZ - 1 - pad, SZ - 1 - pad),
-        radius=int(round(SZ * 0.18)),
-        fill=(255, 255, 255, 34),
-        outline=(255, 255, 255, 130),
-        width=4,
-    )
-    bg_glass = Image.alpha_composite(bg_glass, glass_plate)
+    # 4. Liquid Glass (smooth atmospheric glow without any harsh inner square plate border)
+    bg_glass = make_glow_bg(SZ, (18, 24, 40), (110, 175, 255, 58))
     fg_glass = fg_neon
     assert_centered(fg_glass, "liquid_glass_fg")
 
@@ -264,9 +254,9 @@ def main() -> None:
         bg.save(os.path.join(launcher_dir, f"{key}_bg.png"), "PNG", optimize=True)
         fg.save(os.path.join(launcher_dir, f"{key}_fg.png"), "PNG", optimize=True)
         mono.save(os.path.join(launcher_dir, f"{key}_mono.png"), "PNG", optimize=True)
-        combined = squircle(raw_combined)
+        combined = raw_combined.crop((72, 72, 360, 360)).resize((256, 256), Image.LANCZOS)
         combined.save(os.path.join(launcher_dir, f"{key}.png"), "PNG", optimize=True)
-        print(f"VERIFIED & SAVED: icons/launcher/{key}* (432x432, diff <= 1px)")
+        print(f"VERIFIED & SAVED: icons/launcher/{key}* (432x432 layers + 256x256 safe preview)")
 
     # Master 1024x1024 classic layers for icons/imbatok & icon_out & patcher
     bg_1024 = make_glow_bg(1024, (13, 12, 16), (190, 65, 225, 52))

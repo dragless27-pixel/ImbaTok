@@ -50,6 +50,9 @@ jobs:
       - name: Python dependencies
         run: pip install pillow bsdiff4
       - name: Build ImbaTok APK
+        env:
+          IMBATOK_CRASH_WEBHOOK: ${{ secrets.CRASH_WEBHOOK_URL }}
+          IMBATOK_GH_CRASH_TOKEN: ${{ secrets.CRASH_GH_TOKEN }}
         run: |
           set -o pipefail
           mkdir -p build

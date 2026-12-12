@@ -39,7 +39,7 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
             "com.ss.android.ugc.aweme.setting.ui.SettingContainerActivity";
 
     // setTag(int, ...) refuses a key that does not look like a resource id:
-    // the top byte has to be 2 or more. This one spells "Marg".
+    // the top byte must be 2 or more.
     private static final int TAG = 0x4D617267;
 
     // ------------------------------------------------------- the lifecycle
@@ -158,7 +158,7 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         }
     }
 
-    private static final int SAVE_TAG = 0x4D617269;  // "Margi"
+    private static final int SAVE_TAG = 0x4D617269;
 
     @Override
     public void onActivityCreated(Activity activity, Bundle state) {
@@ -199,9 +199,11 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         private final Activity activity;
         private View box;
         private ViewGroup container;
+        private int topInset;
 
         Injector(Activity activity) {
             this.activity = activity;
+            this.topInset = statusBar(activity);
         }
 
         @Override
@@ -217,6 +219,11 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
                 int wanted = pages > 1 ? View.GONE : View.VISIBLE;
                 if (box.getVisibility() != wanted) {
                     box.setVisibility(wanted);
+                    int padTop = wanted == View.GONE ? topInset : 0;
+                    if (container.getPaddingTop() != padTop) {
+                        container.setPadding(container.getPaddingLeft(), padTop,
+                                container.getPaddingRight(), container.getPaddingBottom());
+                    }
                     Diary.note(wanted == View.GONE
                             ? "row stood aside for a page of the screen" : "row back");
                 }
@@ -287,9 +294,9 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         column.addView(container, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         parent.addView(column, index, params);
-        keepClearOfTheStatusBar(column, box, container, skin);
         injector.box = box;
         injector.container = container;
+        keepClearOfTheStatusBar(column, box, container, skin, injector);
         // The row TikTok's own list will draw is a moment away. This one waits
         // out of sight for it, and comes out if it has not been drawn.
         if (SettingsCell.likely()) {
@@ -547,8 +554,8 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
 
         android.widget.FrameLayout badge = new android.widget.FrameLayout(activity);
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor((Accent.colour() & 0x00FFFFFF) | 0x18000000);
-        badgeBg.setCornerRadius(dp(activity, 13));
+        badgeBg.setColor((Accent.colour() & 0x00FFFFFF) | 0x22000000);
+        badgeBg.setCornerRadius(dp(activity, 14));
         badge.setBackground(badgeBg);
         badge.setClipToOutline(true);
 
@@ -567,33 +574,51 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
             glyph.setImageDrawable(new ImbaMiniLogo(Accent.colour(), false));
             glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
             badge.addView(glyph, new android.widget.FrameLayout.LayoutParams(
-                    dp(activity, 28), dp(activity, 28), Gravity.CENTER));
+                    dp(activity, 30), dp(activity, 30), Gravity.CENTER));
         }
         glyph.setContentDescription("ImbaTok");
-        row.addView(badge, new LinearLayout.LayoutParams(dp(activity, 42), dp(activity, 42)));
+        row.addView(badge, new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)));
 
         LinearLayout words = new LinearLayout(activity);
         words.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(activity);
-        title.setText(Text.ROW);
+        title.setText("ImbaTok");
         title.setTextColor(skin.text);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         title.setMaxLines(1);
         title.setSingleLine(true);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         words.addView(title);
 
         TextView note = new TextView(activity);
-        note.setText(Local.of("Оформление, Liquid Glass, лента"));
+        String styleLabel = "Studio 3.0";
+        try { styleLabel = "Studio 3.0 \u2022 " + Design.name(); } catch (Throwable ignored) {}
+        note.setText(styleLabel);
         note.setTextColor(skin.muted());
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         note.setMaxLines(1);
+        note.setSingleLine(true);
         words.addView(note);
 
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         titleParams.leftMargin = dp(activity, 14);
         row.addView(words, titleParams);
+
+        TextView pill = new TextView(activity);
+        pill.setText("3.0");
+        pill.setTextColor(Accent.colour());
+        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        pill.setTypeface(Typeface.DEFAULT_BOLD);
+        pill.setPadding(dp(activity, 8), dp(activity, 3), dp(activity, 8), dp(activity, 3));
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor((Accent.colour() & 0x00FFFFFF) | 0x24000000);
+        pillBg.setCornerRadius(dp(activity, 10));
+        pill.setBackground(pillBg);
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pillLp.rightMargin = dp(activity, 8);
+        row.addView(pill, pillLp);
 
         TextView chevron = new TextView(activity);
         chevron.setText("\u203A");
@@ -629,16 +654,24 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
      * inset and passes the screen a set without it.
      */
     private void keepClearOfTheStatusBar(final LinearLayout column, final View box,
-                                         final ViewGroup screen, final Skin skin) {
+                                         final ViewGroup screen, final Skin skin,
+                                         final Injector injector) {
         try {
             column.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override
                 public android.view.WindowInsets onApplyWindowInsets(
                         View view, android.view.WindowInsets insets) {
                     int top = insets.getSystemWindowInsetTop();
+                    if (injector != null) injector.topInset = top;
+                    boolean hidden = box.getVisibility() == View.GONE;
                     boolean folded = box.getTag(FOLDED) != null;
                     box.setPadding(skin.margin, folded ? top : top + dp(column.getContext(), 8),
                             skin.margin, folded ? 0 : dp(column.getContext(), 8));
+                    int screenTop = hidden ? top : 0;
+                    if (screen.getPaddingTop() != screenTop) {
+                        screen.setPadding(screen.getPaddingLeft(), screenTop,
+                                screen.getPaddingRight(), screen.getPaddingBottom());
+                    }
                     screen.dispatchApplyWindowInsets(insets.replaceSystemWindowInsets(
                             insets.getSystemWindowInsetLeft(), 0,
                             insets.getSystemWindowInsetRight(),

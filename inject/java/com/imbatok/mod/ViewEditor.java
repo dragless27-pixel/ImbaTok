@@ -1,77 +1,138 @@
 package com.imbatok.mod;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.DashPathEffect;
+import android.graphics.LinearGradient;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.SparseArray;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
-import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * The editor of TikTok's own screens: with it on, a touch picks out whatever is under the finger --
- * any view of any screen, not a list of known ones -- and it can be hidden, moved, made larger or
- * smaller, and painted.
+ * Free Live UI Editor ("Свободный редактор") for ImbaTok 3.0 Studio.
  *
- * A view is found the way a person points at it, from the tree on the screen, and is written down
- * by what it can be told apart by: its id where it has one, otherwise what it is and where it
- * sits among its neighbours, together with the same of the two views above it. That is a rule, and
- * a rule holds for every view that answers to it, so a change to one button of a video is a change
- * to the button of every video.
- *
- * Rules are looked for in the tree now and then (a screen is put together again and again) and are
- * kept before each frame, the way the feed's panels are kept, because TikTok sets its views
- * again when it binds the next video. What a view was before a rule touched it is kept on the view
- * and given back when the rule goes.
+ * Works live on BOTH TikTok screens AND ImbaTok screens. Every tapped element can be
+ * reshaped (rect, rounded, per-corner radii, pill, circle, squircle, cookie, clover, burst),
+ * resized (independent scale X/Y, exact dp width/height, padding, rotation, visibility),
+ * turned into customizable optical Liquid Glass, recolored with solid/gradient fills,
+ * typography-tuned, cloned to siblings, saved into presets, or exported as JSON.
  */
 public final class ViewEditor {
 
     private ViewEditor() {}
 
-    private static final String PREF = "ui_editor_rules";
-    private static final int BASE = 0x7e0c03B0, PRIOR = 0x7e0c03B1, ONCE = 0x7e0c03B2,
-            TEXT_WAS = 0x7e0c03B3, FILL_DONE = 0x7e0c03B4, ICON_DONE = 0x7e0c03B5, CLIPPED = 0x7e0c03B6;
+    static final String PREF = "ui_editor_rules";
+    static final String PREF_PRESETS = "ui_editor_presets";
 
-    // ------------------------------------------------------------------------ the rules
+    private static final int BASE = 0x7e0c03B0;
+    private static final int PRIOR = 0x7e0c03B1;
+    private static final int ONCE = 0x7e0c03B2;
+    private static final int TEXT_WAS = 0x7e0c03B3;
+    private static final int FILL_DONE = 0x7e0c03B4;
+    private static final int ICON_DONE = 0x7e0c03B5;
+    private static final int CLIPPED = 0x7e0c03B6;
+    private static final int ORIG_BG = 0x7e0c03B7;
+    private static final int ORIG_OUTLINE = 0x7e0c03B8;
+    private static final int ORIG_LP = 0x7e0c03B9;
+    private static final int ORIG_PAD = 0x7e0c03BA;
+    private static final int ORIG_TEXT = 0x7e0c03BB;
+    private static final int ORIG_MISC = 0x7e0c03BC;
+    static final int EDITOR_TAG = 0x7e0c03BF;
 
-    /** What is to be done to every view that answers to a rule. */
+    static final int SHAPE_DEFAULT = 0, SHAPE_RECT = 1, SHAPE_ROUNDED = 2, SHAPE_PILL = 3,
+            SHAPE_CIRCLE = 4, SHAPE_SQUIRCLE = 5, SHAPE_COOKIE = 6, SHAPE_CLOVER = 7, SHAPE_BURST = 8;
+
+    static final String[] SHAPE_NAMES = {
+            "Авто", "Прямоуг.", "Скругл.", "Капсула", "Круг", "Сквиркл", "Печенье", "Клевер", "Вспышка"
+    };
+
+    static final int VIS_VISIBLE = 0, VIS_INVISIBLE = 1, VIS_GONE = 2;
+
+    static final int PICK = 0, MOVE = 1, USE = 2;
+
     static final class Rule {
         final String key, lead;
         String label = "";
-        float dx, dy, scale = 1f;
-        boolean hidden;
-        Integer text, fill, icon;
+
+        // Position & Size
+        float dx, dy;
+        float scaleX = 1f, scaleY = 1f;
+        float widthDp = -1f, heightDp = -1f;
+        float rotation = 0f;
+        float paddingDp = -1f;
+        int visibility = VIS_VISIBLE;
+
+        // Shape & Elevation
+        int shape = SHAPE_DEFAULT;
+        float cornerRadius = -1f;
+        float cornerTL = -1f, cornerTR = -1f, cornerBL = -1f, cornerBR = -1f;
+        float strokeWidth = 0f;
+        Integer strokeColor;
+        float elevation = -1f;
+
+        // Liquid Glass
+        boolean glassEnabled = false;
+        float glassBlur = 1.0f;
+        float glassRefract = 1.0f;
+        float glassDispersion = 1.0f;
+        float glassSpecular = 1.0f;
+        float glassTint = 0.28f;
+
+        // Colors & Typography
+        Integer fill, fillEnd;
+        int gradientAngle = 0;
+        Integer text, icon;
+        float alpha = 1.0f;
+        float textSizeSp = -1f;
+        int textBold = 0; // 0=default, 1=bold, 2=normal
+        float letterSpacing = Float.NaN;
 
         Rule(String key, String lead) {
             this.key = key;
@@ -79,22 +140,80 @@ public final class ViewEditor {
         }
 
         boolean empty() {
-            return dx == 0f && dy == 0f && scale == 1f && !hidden && text == null && fill == null && icon == null;
+            return dx == 0f && dy == 0f
+                    && scaleX == 1f && scaleY == 1f
+                    && widthDp < 0f && heightDp < 0f
+                    && rotation == 0f && paddingDp < 0f
+                    && visibility == VIS_VISIBLE
+                    && shape == SHAPE_DEFAULT
+                    && cornerRadius < 0f && cornerTL < 0f && cornerTR < 0f && cornerBL < 0f && cornerBR < 0f
+                    && strokeWidth <= 0f && strokeColor == null && elevation < 0f
+                    && !glassEnabled
+                    && fill == null && fillEnd == null
+                    && text == null && icon == null
+                    && Math.abs(alpha - 1f) < 0.01f
+                    && textSizeSp < 0f && textBold == 0 && Float.isNaN(letterSpacing);
+        }
+
+        boolean needsCustomDrawable() {
+            return shape != SHAPE_DEFAULT
+                    || cornerRadius >= 0f || cornerTL >= 0f || cornerTR >= 0f || cornerBL >= 0f || cornerBR >= 0f
+                    || glassEnabled
+                    || strokeWidth > 0f || strokeColor != null
+                    || fillEnd != null;
+        }
+
+        void copyStyleFrom(Rule src) {
+            if (src == null) return;
+            scaleX = src.scaleX;
+            scaleY = src.scaleY;
+            widthDp = src.widthDp;
+            heightDp = src.heightDp;
+            rotation = src.rotation;
+            paddingDp = src.paddingDp;
+            shape = src.shape;
+            cornerRadius = src.cornerRadius;
+            cornerTL = src.cornerTL;
+            cornerTR = src.cornerTR;
+            cornerBL = src.cornerBL;
+            cornerBR = src.cornerBR;
+            strokeWidth = src.strokeWidth;
+            strokeColor = src.strokeColor;
+            elevation = src.elevation;
+            glassEnabled = src.glassEnabled;
+            glassBlur = src.glassBlur;
+            glassRefract = src.glassRefract;
+            glassDispersion = src.glassDispersion;
+            glassSpecular = src.glassSpecular;
+            glassTint = src.glassTint;
+            fill = src.fill;
+            fillEnd = src.fillEnd;
+            gradientAngle = src.gradientAngle;
+            text = src.text;
+            icon = src.icon;
+            alpha = src.alpha;
+            textSizeSp = src.textSizeSp;
+            textBold = src.textBold;
+            letterSpacing = src.letterSpacing;
         }
     }
 
-    private static final Map<String, Rule> rules = new LinkedHashMap<String, Rule>();
+    static final Map<String, Rule> rules = new LinkedHashMap<String, Rule>();
     private static final Set<String> leads = new HashSet<String>();
     private static boolean loaded;
-    private static final Map<View, Rule> tracked = new WeakHashMap<View, Rule>();
+    static final Map<View, Rule> tracked = new WeakHashMap<View, Rule>();
     private static volatile boolean editing;
+    static Rule clipboardStyle;
 
-    private static SharedPreferences prefs() {
+    private static final ArrayList<String> past = new ArrayList<String>();
+    private static final ArrayList<String> future = new ArrayList<String>();
+
+    static SharedPreferences prefs() {
         Context context = ImbaTok.context();
         return context == null ? null : context.getSharedPreferences(ImbaTok.PREFS, Context.MODE_PRIVATE);
     }
 
-    private static synchronized void load() {
+    static synchronized void load() {
         if (loaded) return;
         SharedPreferences prefs = prefs();
         if (prefs == null) return;
@@ -103,23 +222,50 @@ public final class ViewEditor {
         if (saved != null) parse(saved);
     }
 
-    /** The rules as the text they are kept in. */
-    private static String serialise() {
+    static String serialise() {
         try {
-            org.json.JSONObject all = new org.json.JSONObject();
-            for (Rule rule : rules.values()) {
-                if (rule.empty()) continue;
-                org.json.JSONObject o = new org.json.JSONObject();
-                o.put("lead", rule.lead);
-                o.put("l", rule.label);
-                if (rule.dx != 0f) o.put("dx", rule.dx);
-                if (rule.dy != 0f) o.put("dy", rule.dy);
-                if (rule.scale != 1f) o.put("s", rule.scale);
-                if (rule.hidden) o.put("h", true);
-                if (rule.text != null) o.put("t", rule.text.intValue());
-                if (rule.fill != null) o.put("f", rule.fill.intValue());
-                if (rule.icon != null) o.put("i", rule.icon.intValue());
-                all.put(rule.key, o);
+            JSONObject all = new JSONObject();
+            for (Rule r : rules.values()) {
+                if (r.empty()) continue;
+                JSONObject o = new JSONObject();
+                o.put("lead", r.lead);
+                o.put("l", r.label);
+                if (r.dx != 0f) o.put("dx", r.dx);
+                if (r.dy != 0f) o.put("dy", r.dy);
+                if (r.scaleX != 1f) o.put("sx", r.scaleX);
+                if (r.scaleY != 1f) o.put("sy", r.scaleY);
+                if (r.widthDp >= 0f) o.put("w", r.widthDp);
+                if (r.heightDp >= 0f) o.put("ht", r.heightDp);
+                if (r.rotation != 0f) o.put("rot", r.rotation);
+                if (r.paddingDp >= 0f) o.put("pad", r.paddingDp);
+                if (r.visibility != VIS_VISIBLE) o.put("vis", r.visibility);
+                if (r.shape != SHAPE_DEFAULT) o.put("sh", r.shape);
+                if (r.cornerRadius >= 0f) o.put("cr", r.cornerRadius);
+                if (r.cornerTL >= 0f) o.put("ctl", r.cornerTL);
+                if (r.cornerTR >= 0f) o.put("ctr", r.cornerTR);
+                if (r.cornerBL >= 0f) o.put("cbl", r.cornerBL);
+                if (r.cornerBR >= 0f) o.put("cbr", r.cornerBR);
+                if (r.strokeWidth > 0f) o.put("sw", r.strokeWidth);
+                if (r.strokeColor != null) o.put("sc", r.strokeColor.intValue());
+                if (r.elevation >= 0f) o.put("el", r.elevation);
+                if (r.glassEnabled) {
+                    o.put("gl", true);
+                    o.put("gb", r.glassBlur);
+                    o.put("gr", r.glassRefract);
+                    o.put("gd", r.glassDispersion);
+                    o.put("gs", r.glassSpecular);
+                    o.put("gt", r.glassTint);
+                }
+                if (r.text != null) o.put("t", r.text.intValue());
+                if (r.fill != null) o.put("f", r.fill.intValue());
+                if (r.fillEnd != null) o.put("fe", r.fillEnd.intValue());
+                if (r.gradientAngle != 0) o.put("ga", r.gradientAngle);
+                if (r.icon != null) o.put("i", r.icon.intValue());
+                if (Math.abs(r.alpha - 1f) >= 0.01f) o.put("a", r.alpha);
+                if (r.textSizeSp >= 0f) o.put("ts", r.textSizeSp);
+                if (r.textBold != 0) o.put("tb", r.textBold);
+                if (!Float.isNaN(r.letterSpacing)) o.put("ls", r.letterSpacing);
+                all.put(r.key, o);
             }
             return all.toString();
         } catch (Throwable error) {
@@ -128,25 +274,53 @@ public final class ViewEditor {
         }
     }
 
-    /** The rules are what the text says. */
-    private static void parse(String saved) {
+    static void parse(String saved) {
         try {
             rules.clear();
-            org.json.JSONObject all = new org.json.JSONObject(saved);
+            JSONObject all = new JSONObject(saved);
             Iterator<String> keys = all.keys();
             while (keys.hasNext()) {
                 String key = keys.next();
-                org.json.JSONObject o = all.getJSONObject(key);
-                Rule rule = new Rule(key, o.optString("lead"));
-                rule.label = o.optString("l");
-                rule.dx = (float) o.optDouble("dx", 0);
-                rule.dy = (float) o.optDouble("dy", 0);
-                rule.scale = (float) o.optDouble("s", 1);
-                rule.hidden = o.optBoolean("h", false);
-                if (o.has("t")) rule.text = o.getInt("t");
-                if (o.has("f")) rule.fill = o.getInt("f");
-                if (o.has("i")) rule.icon = o.getInt("i");
-                if (!rule.empty()) rules.put(key, rule);
+                JSONObject o = all.optJSONObject(key);
+                if (o == null) continue;
+                Rule r = new Rule(key, o.optString("lead"));
+                r.label = o.optString("l");
+                r.dx = (float) o.optDouble("dx", 0);
+                r.dy = (float) o.optDouble("dy", 0);
+                float legacyScale = (float) o.optDouble("s", 1);
+                r.scaleX = (float) o.optDouble("sx", legacyScale);
+                r.scaleY = (float) o.optDouble("sy", legacyScale);
+                r.widthDp = (float) o.optDouble("w", -1);
+                r.heightDp = (float) o.optDouble("ht", -1);
+                r.rotation = (float) o.optDouble("rot", 0);
+                r.paddingDp = (float) o.optDouble("pad", -1);
+                r.visibility = o.has("vis") ? o.optInt("vis", VIS_VISIBLE)
+                        : (o.optBoolean("h", false) ? VIS_INVISIBLE : VIS_VISIBLE);
+                r.shape = o.optInt("sh", SHAPE_DEFAULT);
+                r.cornerRadius = (float) o.optDouble("cr", -1);
+                r.cornerTL = (float) o.optDouble("ctl", -1);
+                r.cornerTR = (float) o.optDouble("ctr", -1);
+                r.cornerBL = (float) o.optDouble("cbl", -1);
+                r.cornerBR = (float) o.optDouble("cbr", -1);
+                r.strokeWidth = (float) o.optDouble("sw", 0);
+                if (o.has("sc")) r.strokeColor = o.getInt("sc");
+                r.elevation = (float) o.optDouble("el", -1);
+                r.glassEnabled = o.optBoolean("gl", false);
+                r.glassBlur = (float) o.optDouble("gb", 1.0);
+                r.glassRefract = (float) o.optDouble("gr", 1.0);
+                r.glassDispersion = (float) o.optDouble("gd", 1.0);
+                r.glassSpecular = (float) o.optDouble("gs", 1.0);
+                r.glassTint = (float) o.optDouble("gt", 0.28);
+                if (o.has("t")) r.text = o.getInt("t");
+                if (o.has("f")) r.fill = o.getInt("f");
+                if (o.has("fe")) r.fillEnd = o.getInt("fe");
+                r.gradientAngle = o.optInt("ga", 0);
+                if (o.has("i")) r.icon = o.getInt("i");
+                r.alpha = (float) o.optDouble("a", 1.0);
+                r.textSizeSp = (float) o.optDouble("ts", -1);
+                r.textBold = o.optInt("tb", 0);
+                if (o.has("ls")) r.letterSpacing = (float) o.optDouble("ls", 0);
+                if (!r.empty()) rules.put(key, r);
             }
             reindex();
         } catch (Throwable error) {
@@ -154,29 +328,92 @@ public final class ViewEditor {
         }
     }
 
-    private static synchronized void save() {
+    static synchronized void save() {
         SharedPreferences prefs = prefs();
         if (prefs != null) prefs.edit().putString(PREF, serialise()).apply();
     }
 
-    // ---- going back: each change first keeps a copy of the rules as they were
+    // ---- Presets & JSON Import/Export
 
-    private static final ArrayList<String> past = new ArrayList<String>(), future = new ArrayList<String>();
+    public static String exportJson() {
+        load();
+        return serialise();
+    }
 
-    /** Before a change: what is now can be come back to. */
+    public static boolean importJson(String json) {
+        if (json == null || json.trim().isEmpty()) return false;
+        try {
+            new JSONObject(json);
+            load();
+            remember();
+            parse(json);
+            reapplyAllTracked();
+            save();
+            return true;
+        } catch (Throwable error) {
+            Diary.note("view editor import: " + error);
+            return false;
+        }
+    }
+
+    static List<String> listPresets() {
+        SharedPreferences p = prefs();
+        List<String> out = new ArrayList<String>();
+        if (p == null) return out;
+        try {
+            JSONObject map = new JSONObject(p.getString(PREF_PRESETS, "{}"));
+            Iterator<String> keys = map.keys();
+            while (keys.hasNext()) out.add(keys.next());
+            Collections.sort(out, String.CASE_INSENSITIVE_ORDER);
+        } catch (Throwable ignored) {}
+        return out;
+    }
+
+    static void savePreset(String name) {
+        if (name == null || name.trim().isEmpty()) return;
+        load();
+        SharedPreferences p = prefs();
+        if (p == null) return;
+        try {
+            JSONObject map = new JSONObject(p.getString(PREF_PRESETS, "{}"));
+            map.put(name.trim(), serialise());
+            p.edit().putString(PREF_PRESETS, map.toString()).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    static boolean loadPreset(String name) {
+        SharedPreferences p = prefs();
+        if (p == null || name == null) return false;
+        try {
+            JSONObject map = new JSONObject(p.getString(PREF_PRESETS, "{}"));
+            String raw = map.optString(name, null);
+            if (raw == null) return false;
+            return importJson(raw);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    static void deletePreset(String name) {
+        SharedPreferences p = prefs();
+        if (p == null || name == null) return;
+        try {
+            JSONObject map = new JSONObject(p.getString(PREF_PRESETS, "{}"));
+            map.remove(name);
+            p.edit().putString(PREF_PRESETS, map.toString()).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    // ---- Undo / Redo
+
     static void remember() {
         past.add(serialise());
         if (past.size() > 80) past.remove(0);
         future.clear();
     }
 
-    static boolean canUndo() {
-        return !past.isEmpty();
-    }
-
-    static boolean canRedo() {
-        return !future.isEmpty();
-    }
+    static boolean canUndo() { return !past.isEmpty(); }
+    static boolean canRedo() { return !future.isEmpty(); }
 
     static void undo() {
         if (past.isEmpty()) return;
@@ -190,9 +427,13 @@ public final class ViewEditor {
         restore(future.remove(future.size() - 1));
     }
 
-    /** The rules go back to a copy, and every view that was following one follows what is now. */
     private static void restore(String copy) {
         parse(copy);
+        reapplyAllTracked();
+        save();
+    }
+
+    private static void reapplyAllTracked() {
         for (View v : new ArrayList<View>(tracked.keySet())) {
             if (v == null) continue;
             Rule rule = ruleOf(v);
@@ -204,21 +445,22 @@ public final class ViewEditor {
                 enforce(v, rule);
             }
         }
-        save();
+        Activity top = Screen.now();
+        if (top == null) top = Watch.here();
+        if (top != null && top.getWindow() != null) walk(top.getWindow().getDecorView(), 0);
     }
 
-    private static void reindex() {
+    static void reindex() {
         leads.clear();
         for (Rule rule : rules.values()) leads.add(rule.lead);
     }
 
-    // ------------------------------------------------------------- how a view is told apart
+    // ---- View Identification
 
     private static final SparseArray<String> idNames = new SparseArray<String>();
     private static final Map<Class<?>, String> classNames = new HashMap<Class<?>, String>();
 
-    /** "#id" for a view that has one, "~Class" for one that has not: what it is called before its neighbours are asked. */
-    private static String lead(View v) {
+    static String lead(View v) {
         int id = v.getId();
         if (id != View.NO_ID && id != 0) {
             String name = idNames.get(id);
@@ -277,7 +519,8 @@ public final class ViewEditor {
         return key.toString();
     }
 
-    private static Rule ruleOf(View v) {
+    static Rule ruleOf(View v) {
+        if (v == null) return null;
         Rule rule = rules.get(keyOf(v));
         return rule != null ? rule : rules.get(legacyKey(v));
     }
@@ -292,7 +535,6 @@ public final class ViewEditor {
         return key.toString();
     }
 
-    /** What a person is shown of a view: its id, or what it is. */
     static String title(View v) {
         String lead = lead(v);
         if (lead.charAt(0) == '#') return lead;
@@ -300,9 +542,8 @@ public final class ViewEditor {
         return name.substring(name.lastIndexOf('.') + 1);
     }
 
-    // ---------------------------------------------------------------- keeping the rules
+    // ---- Rule Enforcement & Restoration
 
-    /** Before each frame: every view that answers to a rule is as the rule says. */
     static void frame() {
         if (tracked.isEmpty()) return;
         try {
@@ -311,50 +552,182 @@ public final class ViewEditor {
                 Rule rule = tracked.get(v);
                 if (v != null && rule != null) enforce(v, rule);
             }
-        } catch (Throwable ignored) {
-            // a view taken apart in the middle of a frame is looked at again on the next
-        }
+        } catch (Throwable ignored) {}
     }
 
-    private static void enforce(View v, Rule rule) {
+    static void enforce(View v, Rule rule) {
+        if (v == null || rule == null || isEditorView(v)) return;
+        float d = v.getResources().getDisplayMetrics().density;
+
         float[] base = (float[]) v.getTag(BASE);
         if (base == null) {
-            base = new float[] {v.getTranslationX(), v.getTranslationY(), v.getScaleX(), v.getScaleY()};
+            base = new float[]{v.getTranslationX(), v.getTranslationY(), v.getScaleX(), v.getScaleY()};
             v.setTag(BASE, base);
         }
-        hide(v, rule.hidden);
-        float tx = base[0] + rule.dx, ty = base[1] + rule.dy, sx = base[2] * rule.scale, sy = base[3] * rule.scale;
+        if (v.getTag(ORIG_MISC) == null) {
+            float baseEl = Build.VERSION.SDK_INT >= 21 ? v.getElevation() : 0f;
+            v.setTag(ORIG_MISC, new float[]{v.getAlpha(), v.getRotation(), baseEl});
+        }
+        float[] origMisc = (float[]) v.getTag(ORIG_MISC);
+
+        setVis(v, rule.visibility);
+
+        float tx = base[0] + rule.dx, ty = base[1] + rule.dy;
+        float sx = base[2] * rule.scaleX, sy = base[3] * rule.scaleY;
         if (v.getTranslationX() != tx) v.setTranslationX(tx);
         if (v.getTranslationY() != ty) v.setTranslationY(ty);
         if (v.getScaleX() != sx) v.setScaleX(sx);
         if (v.getScaleY() != sy) v.setScaleY(sy);
-        // a view that is moved or grown is not cut off at the edge of what it lies in
-        if (rule.dx != 0f || rule.dy != 0f || rule.scale > 1f) unclip(v);
-        if (rule.text != null && v instanceof TextView) {
-            TextView t = (TextView) v;
-            if (t.getTag(TEXT_WAS) == null) t.setTag(TEXT_WAS, t.getTextColors());
-            if (t.getCurrentTextColor() != rule.text.intValue()) t.setTextColor(rule.text.intValue());
+        if (v.getRotation() != origMisc[1] + rule.rotation) v.setRotation(origMisc[1] + rule.rotation);
+        float wantAlpha = Math.max(0.02f, Math.min(1f, origMisc[0] * rule.alpha));
+        if (Math.abs(v.getAlpha() - wantAlpha) > 0.005f) v.setAlpha(wantAlpha);
+        if (Build.VERSION.SDK_INT >= 21 && rule.elevation >= 0f) {
+            float elPx = rule.elevation * d;
+            if (Math.abs(v.getElevation() - elPx) > 0.5f) v.setElevation(elPx);
         }
-        if (rule.fill != null) {
-            Drawable d = v.getBackground();
-            Object[] done = (Object[]) v.getTag(FILL_DONE);
-            if (d != null && (done == null || done[0] != d || ((Integer) done[1]).intValue() != rule.fill.intValue())) {
-                d.mutate().setTintList(ColorStateList.valueOf(rule.fill.intValue()));
-                v.setTag(FILL_DONE, new Object[] {d, rule.fill});
+
+        if (rule.dx != 0f || rule.dy != 0f || rule.scaleX > 1f || rule.scaleY > 1f) unclip(v);
+
+        // Size overrides (widthDp / heightDp)
+        if (rule.widthDp >= 0f || rule.heightDp >= 0f) {
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp != null) {
+                if (v.getTag(ORIG_LP) == null) {
+                    v.setTag(ORIG_LP, new int[]{lp.width, lp.height});
+                }
+                int[] origLp = (int[]) v.getTag(ORIG_LP);
+                int nw = rule.widthDp >= 0f ? Math.round(rule.widthDp * d) : origLp[0];
+                int nh = rule.heightDp >= 0f ? Math.round(rule.heightDp * d) : origLp[1];
+                if (lp.width != nw || lp.height != nh) {
+                    lp.width = nw;
+                    lp.height = nh;
+                    v.setLayoutParams(lp);
+                }
+            }
+        } else if (v.getTag(ORIG_LP) != null) {
+            int[] origLp = (int[]) v.getTag(ORIG_LP);
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp != null && (lp.width != origLp[0] || lp.height != origLp[1])) {
+                lp.width = origLp[0];
+                lp.height = origLp[1];
+                v.setLayoutParams(lp);
+            }
+            v.setTag(ORIG_LP, null);
+        }
+
+        // Padding override
+        if (rule.paddingDp >= 0f) {
+            if (v.getTag(ORIG_PAD) == null) {
+                v.setTag(ORIG_PAD, new int[]{v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom()});
+            }
+            int p = Math.round(rule.paddingDp * d);
+            if (v.getPaddingLeft() != p || v.getPaddingTop() != p || v.getPaddingRight() != p || v.getPaddingBottom() != p) {
+                v.setPadding(p, p, p, p);
+            }
+        } else if (v.getTag(ORIG_PAD) != null) {
+            int[] op = (int[]) v.getTag(ORIG_PAD);
+            v.setPadding(op[0], op[1], op[2], op[3]);
+            v.setTag(ORIG_PAD, null);
+        }
+
+        // Text colors & typography
+        if (v instanceof TextView) {
+            TextView t = (TextView) v;
+            if (rule.text != null) {
+                if (t.getTag(TEXT_WAS) == null) t.setTag(TEXT_WAS, t.getTextColors());
+                if (t.getCurrentTextColor() != rule.text.intValue()) t.setTextColor(rule.text.intValue());
+            }
+            if (rule.textSizeSp >= 0f || rule.textBold != 0 || !Float.isNaN(rule.letterSpacing)) {
+                if (t.getTag(ORIG_TEXT) == null) {
+                    float origLs = Build.VERSION.SDK_INT >= 21 ? t.getLetterSpacing() : 0f;
+                    t.setTag(ORIG_TEXT, new Object[]{t.getTextSize(), t.getTypeface(), origLs});
+                }
+                Object[] ot = (Object[]) t.getTag(ORIG_TEXT);
+                if (rule.textSizeSp >= 0f) {
+                    float px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, rule.textSizeSp, v.getResources().getDisplayMetrics());
+                    if (Math.abs(t.getTextSize() - px) > 0.5f) t.setTextSize(TypedValue.COMPLEX_UNIT_SP, rule.textSizeSp);
+                }
+                if (rule.textBold == 1) {
+                    if (t.getTypeface() == null || !t.getTypeface().isBold()) t.setTypeface(t.getTypeface(), Typeface.BOLD);
+                } else if (rule.textBold == 2) {
+                    if (t.getTypeface() != null && t.getTypeface().isBold()) t.setTypeface(Typeface.create(t.getTypeface(), Typeface.NORMAL));
+                }
+                if (Build.VERSION.SDK_INT >= 21 && !Float.isNaN(rule.letterSpacing)) {
+                    if (Math.abs(t.getLetterSpacing() - rule.letterSpacing) > 0.005f) t.setLetterSpacing(rule.letterSpacing);
+                }
             }
         }
+
+        // Background / Shape / Liquid Glass / Gradient / Stroke
+        boolean customBg = rule.needsCustomDrawable() || (rule.fill != null && (v.getBackground() == null || v.getBackground() instanceof EditorDrawable));
+        if (customBg) {
+            if (v.getTag(ORIG_BG) == null) {
+                Drawable curBg = v.getBackground();
+                v.setTag(ORIG_BG, curBg instanceof EditorDrawable ? Boolean.FALSE : (curBg == null ? Boolean.FALSE : curBg));
+            }
+            if (Build.VERSION.SDK_INT >= 21 && v.getTag(ORIG_OUTLINE) == null) {
+                v.setTag(ORIG_OUTLINE, new Object[]{v.getOutlineProvider(), v.getClipToOutline()});
+            }
+            Drawable cur = v.getBackground();
+            if (!(cur instanceof EditorDrawable) || ((EditorDrawable) cur).rule != rule) {
+                v.setBackground(new EditorDrawable(v, rule));
+            } else {
+                cur.invalidateSelf();
+            }
+            applyOutline(v, rule);
+        } else if (rule.fill != null) {
+            Drawable dObj = v.getBackground();
+            Object[] done = (Object[]) v.getTag(FILL_DONE);
+            if (dObj != null && (done == null || done[0] != dObj || ((Integer) done[1]).intValue() != rule.fill.intValue())) {
+                dObj.mutate().setTintList(ColorStateList.valueOf(rule.fill.intValue()));
+                v.setTag(FILL_DONE, new Object[]{dObj, rule.fill});
+            }
+        }
+
         if (rule.icon != null && v instanceof ImageView) {
-            ImageView i = (ImageView) v;
-            Object[] done = (Object[]) i.getTag(ICON_DONE);
-            Drawable d = i.getDrawable();
-            if (d != null && (done == null || done[0] != d || ((Integer) done[1]).intValue() != rule.icon.intValue())) {
-                i.setColorFilter(rule.icon.intValue(), android.graphics.PorterDuff.Mode.SRC_IN);
-                i.setTag(ICON_DONE, new Object[] {d, rule.icon});
+            ImageView iv = (ImageView) v;
+            Object[] done = (Object[]) iv.getTag(ICON_DONE);
+            Drawable dObj = iv.getDrawable();
+            if (dObj != null && (done == null || done[0] != dObj || ((Integer) done[1]).intValue() != rule.icon.intValue())) {
+                iv.setColorFilter(rule.icon.intValue(), PorterDuff.Mode.SRC_IN);
+                iv.setTag(ICON_DONE, new Object[]{dObj, rule.icon});
             }
         }
     }
 
-    /** The views above this one are not to cut off what hangs out of them; each is put back as it was by release. */
+    private static void applyOutline(View v, final Rule rule) {
+        if (Build.VERSION.SDK_INT < 21) return;
+        boolean canClip = rule.shape == SHAPE_RECT || rule.shape == SHAPE_ROUNDED
+                || rule.shape == SHAPE_PILL || rule.shape == SHAPE_CIRCLE
+                || rule.cornerRadius >= 0f || rule.cornerTL >= 0f || rule.cornerTR >= 0f
+                || rule.cornerBL >= 0f || rule.cornerBR >= 0f;
+        if (!canClip) {
+            v.setClipToOutline(false);
+            return;
+        }
+        v.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                int w = view.getWidth(), h = view.getHeight();
+                if (w <= 0 || h <= 0) return;
+                float d = view.getResources().getDisplayMetrics().density;
+                if (rule.shape == SHAPE_RECT) {
+                    outline.setRect(0, 0, w, h);
+                } else if (rule.shape == SHAPE_CIRCLE) {
+                    int s = Math.min(w, h);
+                    int ox = (w - s) / 2, oy = (h - s) / 2;
+                    outline.setOval(ox, oy, ox + s, oy + s);
+                } else if (rule.shape == SHAPE_PILL) {
+                    outline.setRoundRect(0, 0, w, h, Math.min(w, h) / 2f);
+                } else {
+                    float r = rule.cornerRadius >= 0f ? rule.cornerRadius * d : 16f * d;
+                    outline.setRoundRect(0, 0, w, h, Math.min(r, Math.min(w, h) / 2f));
+                }
+            }
+        });
+        v.setClipToOutline(true);
+    }
+
     private static void unclip(View v) {
         Object up = v.getParent();
         for (int i = 0; i < 40 && up instanceof ViewGroup; i++) {
@@ -379,24 +752,23 @@ public final class ViewEditor {
         }
     }
 
-    private static void hide(View v, boolean hide) {
-        if (hide) {
-            if (v.getVisibility() != View.INVISIBLE) {
-                v.setTag(PRIOR, Integer.valueOf(v.getVisibility()));
-                v.setVisibility(View.INVISIBLE);
-            }
+    private static void setVis(View v, int vis) {
+        if (vis != VIS_VISIBLE) {
+            int want = vis == VIS_GONE ? View.GONE : View.INVISIBLE;
+            if (v.getTag(PRIOR) == null) v.setTag(PRIOR, Integer.valueOf(v.getVisibility()));
+            if (v.getVisibility() != want) v.setVisibility(want);
         } else {
             Object before = v.getTag(PRIOR);
             if (before instanceof Integer) {
                 v.setTag(PRIOR, null);
-                if (v.getVisibility() == View.INVISIBLE) v.setVisibility(((Integer) before).intValue());
+                v.setVisibility(((Integer) before).intValue());
             }
         }
     }
 
-    /** Gives a view back what it was before any rule touched it. */
-    private static void release(View v) {
-        hide(v, false);
+    static void release(View v) {
+        if (v == null) return;
+        setVis(v, VIS_VISIBLE);
         reclip(v);
         float[] base = (float[]) v.getTag(BASE);
         if (base != null) {
@@ -406,9 +778,51 @@ public final class ViewEditor {
             v.setScaleY(base[3]);
             v.setTag(BASE, null);
         }
+        float[] misc = (float[]) v.getTag(ORIG_MISC);
+        if (misc != null) {
+            v.setAlpha(misc[0]);
+            v.setRotation(misc[1]);
+            if (Build.VERSION.SDK_INT >= 21) v.setElevation(misc[2]);
+            v.setTag(ORIG_MISC, null);
+        }
+        int[] lpSaved = (int[]) v.getTag(ORIG_LP);
+        if (lpSaved != null) {
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp != null) {
+                lp.width = lpSaved[0];
+                lp.height = lpSaved[1];
+                v.setLayoutParams(lp);
+            }
+            v.setTag(ORIG_LP, null);
+        }
+        int[] padSaved = (int[]) v.getTag(ORIG_PAD);
+        if (padSaved != null) {
+            v.setPadding(padSaved[0], padSaved[1], padSaved[2], padSaved[3]);
+            v.setTag(ORIG_PAD, null);
+        }
         Object was = v.getTag(TEXT_WAS);
         if (was instanceof ColorStateList && v instanceof TextView) ((TextView) v).setTextColor((ColorStateList) was);
         v.setTag(TEXT_WAS, null);
+        Object[] ot = (Object[]) v.getTag(ORIG_TEXT);
+        if (ot != null && v instanceof TextView) {
+            TextView tv = (TextView) v;
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, (Float) ot[0]);
+            tv.setTypeface((Typeface) ot[1]);
+            if (Build.VERSION.SDK_INT >= 21) tv.setLetterSpacing((Float) ot[2]);
+            v.setTag(ORIG_TEXT, null);
+        }
+        Object origBg = v.getTag(ORIG_BG);
+        if (origBg != null) {
+            v.setBackground(origBg == Boolean.FALSE ? null : (Drawable) origBg);
+            v.setTag(ORIG_BG, null);
+        }
+        Object origOutline = v.getTag(ORIG_OUTLINE);
+        if (Build.VERSION.SDK_INT >= 21 && origOutline instanceof Object[]) {
+            Object[] oo = (Object[]) origOutline;
+            v.setOutlineProvider((ViewOutlineProvider) oo[0]);
+            v.setClipToOutline((Boolean) oo[1]);
+            v.setTag(ORIG_OUTLINE, null);
+        }
         Object[] fill = (Object[]) v.getTag(FILL_DONE);
         if (fill != null && fill[0] instanceof Drawable) ((Drawable) fill[0]).setTintList(null);
         v.setTag(FILL_DONE, null);
@@ -416,8 +830,8 @@ public final class ViewEditor {
         v.setTag(ICON_DONE, null);
     }
 
-    /** A rule has changed or gone: the views that answer to it are brought up to date. */
-    private static void refresh(Rule rule) {
+    static void refresh(Rule rule) {
+        if (rule == null) return;
         List<View> views = new ArrayList<View>(tracked.keySet());
         for (View v : views) {
             if (v == null || tracked.get(v) != rule) continue;
@@ -430,9 +844,50 @@ public final class ViewEditor {
         }
     }
 
-    /** Looks through a screen for the views the rules are about. */
+    static void applyToSiblings(View v, Rule src) {
+        if (v == null || src == null || !(v.getParent() instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) v.getParent();
+        remember();
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child == v || isEditorView(child)) continue;
+            if (child.getClass() == v.getClass()) {
+                Rule r = ruleForView(child);
+                r.copyStyleFrom(src);
+                refresh(r);
+            }
+        }
+        save();
+    }
+
+    static Rule ruleForView(View v) {
+        String key = keyOf(v);
+        Rule rule = ruleOf(v);
+        if (rule == null) {
+            rule = new Rule(key, lead(v));
+            rule.label = title(v);
+            rules.put(key, rule);
+            reindex();
+        }
+        tracked.put(v, rule);
+        return rule;
+    }
+
+    static boolean isEditorView(View v) {
+        return v != null && (v instanceof Overlay || v.getTag(EDITOR_TAG) != null);
+    }
+
+    static void tagEditor(View v) {
+        if (v == null) return;
+        v.setTag(EDITOR_TAG, Boolean.TRUE);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) tagEditor(g.getChildAt(i));
+        }
+    }
+
     private static void walk(View v, int depth) {
-        if (depth > 60) return;
+        if (v == null || depth > 60 || isEditorView(v)) return;
         if (leads.contains(lead(v)) && !tracked.containsKey(v)) {
             Rule rule = ruleOf(v);
             if (rule != null) {
@@ -446,22 +901,173 @@ public final class ViewEditor {
         }
     }
 
-    // ---------------------------------------------------------------------- the switch
+    // ---- Custom Shape + Optical Glass Drawable
 
-    public static boolean isEditing() {
-        return editing;
+    static final class EditorDrawable extends Drawable {
+        final WeakReference<View> owner;
+        final Rule rule;
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final GlassOptics optics = new GlassOptics();
+        private final Path shapePath = new Path();
+        private final RectF box = new RectF();
+        private final float[] radii = new float[8];
+
+        EditorDrawable(View owner, Rule rule) {
+            this.owner = new WeakReference<View>(owner);
+            this.rule = rule;
+            strokePaint.setStyle(Paint.Style.STROKE);
+        }
+
+        private float resolveRadius(float specific, float fallback, float d, float maxR) {
+            float dpVal = specific >= 0f ? specific : fallback;
+            return dpVal < 0f ? Math.min(16f * d, maxR) : Math.min(dpVal * d, maxR);
+        }
+
+        private void buildPath(Rect b, float d) {
+            shapePath.reset();
+            box.set(b.left, b.top, b.right, b.bottom);
+            float w = box.width(), h = box.height();
+            float maxR = Math.min(w, h) / 2f;
+            float cx = box.centerX(), cy = box.centerY();
+
+            switch (rule.shape) {
+                case SHAPE_RECT:
+                    shapePath.addRect(box, Path.Direction.CW);
+                    break;
+                case SHAPE_PILL:
+                    shapePath.addRoundRect(box, maxR, maxR, Path.Direction.CW);
+                    break;
+                case SHAPE_CIRCLE:
+                    shapePath.addCircle(cx, cy, maxR, Path.Direction.CW);
+                    break;
+                case SHAPE_SQUIRCLE:
+                    buildSuperellipse(box, 3.6f, shapePath);
+                    break;
+                case SHAPE_COOKIE:
+                    AvatarShape.addNamedShape(shapePath, "cookie", cx, cy, maxR);
+                    break;
+                case SHAPE_CLOVER:
+                    AvatarShape.addNamedShape(shapePath, "clover", cx, cy, maxR);
+                    break;
+                case SHAPE_BURST:
+                    AvatarShape.addNamedShape(shapePath, "burst", cx, cy, maxR);
+                    break;
+                default:
+                    float tl = resolveRadius(rule.cornerTL, rule.cornerRadius, d, maxR);
+                    float tr = resolveRadius(rule.cornerTR, rule.cornerRadius, d, maxR);
+                    float br = resolveRadius(rule.cornerBR, rule.cornerRadius, d, maxR);
+                    float bl = resolveRadius(rule.cornerBL, rule.cornerRadius, d, maxR);
+                    radii[0] = radii[1] = tl;
+                    radii[2] = radii[3] = tr;
+                    radii[4] = radii[5] = br;
+                    radii[6] = radii[7] = bl;
+                    shapePath.addRoundRect(box, radii, Path.Direction.CW);
+                    break;
+            }
+        }
+
+        private static void buildSuperellipse(RectF r, float exp, Path out) {
+            float rx = r.width() / 2f, ry = r.height() / 2f;
+            float cx = r.centerX(), cy = r.centerY();
+            if (rx <= 0f || ry <= 0f) return;
+            int steps = 72;
+            for (int i = 0; i <= steps; i++) {
+                double t = (2.0 * Math.PI * i) / steps;
+                double ct = Math.cos(t), st = Math.sin(t);
+                float x = cx + (float) (Math.signum(ct) * Math.pow(Math.abs(ct), 2.0 / exp) * rx);
+                float y = cy + (float) (Math.signum(st) * Math.pow(Math.abs(st), 2.0 / exp) * ry);
+                if (i == 0) out.moveTo(x, y);
+                else out.lineTo(x, y);
+            }
+            out.close();
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            View v = owner.get();
+            float d = v != null ? v.getResources().getDisplayMetrics().density : 2.75f;
+            buildPath(b, d);
+
+            int save = canvas.save();
+            canvas.clipPath(shapePath);
+
+            if (rule.glassEnabled && v != null) {
+                int baseTint = rule.fill != null ? rule.fill.intValue()
+                        : (Themes.isDark() ? 0xFF131722 : 0xFFF7FAFF);
+                int tintAlpha = Math.round(255f * Math.max(0.04f, Math.min(0.88f, rule.glassTint)));
+                int tintColour = (baseTint & 0x00FFFFFF) | (tintAlpha << 24);
+                float rTop = rule.shape == SHAPE_PILL || rule.shape == SHAPE_CIRCLE ? box.height() / 2f
+                        : (rule.shape == SHAPE_RECT ? 0f : resolveRadius(rule.cornerTL, rule.cornerRadius, d, box.height() / 2f));
+                float rBot = rule.shape == SHAPE_PILL || rule.shape == SHAPE_CIRCLE ? box.height() / 2f
+                        : (rule.shape == SHAPE_RECT ? 0f : resolveRadius(rule.cornerBL, rule.cornerRadius, d, box.height() / 2f));
+                optics.drawCustom(canvas, v, box, rTop, rBot, tintColour, v.isPressed() ? 1f : 0f,
+                        rule.glassBlur, rule.glassRefract, rule.glassDispersion, rule.glassSpecular);
+            } else if (rule.fill != null || rule.fillEnd != null) {
+                int c1 = rule.fill != null ? rule.fill.intValue() : (Accent.colour() | 0xFF000000);
+                if (rule.fillEnd != null) {
+                    int c2 = rule.fillEnd.intValue();
+                    double rad = Math.toRadians(rule.gradientAngle);
+                    float dx = (float) Math.cos(rad) * box.width() * 0.5f;
+                    float dy = (float) Math.sin(rad) * box.height() * 0.5f;
+                    fillPaint.setShader(new LinearGradient(
+                            box.centerX() - dx, box.centerY() - dy,
+                            box.centerX() + dx, box.centerY() + dy,
+                            c1, c2, Shader.TileMode.CLAMP));
+                } else {
+                    fillPaint.setShader(null);
+                    fillPaint.setColor(c1);
+                }
+                canvas.drawPath(shapePath, fillPaint);
+            }
+
+            canvas.restoreToCount(save);
+
+            if (rule.strokeWidth > 0f) {
+                float sw = rule.strokeWidth * d;
+                strokePaint.setStrokeWidth(sw);
+                strokePaint.setColor(rule.strokeColor != null ? rule.strokeColor.intValue() : (Accent.colour() | 0xCC000000));
+                canvas.drawPath(shapePath, strokePaint);
+            }
+        }
+
+        @Override public void setAlpha(int alpha) { fillPaint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter colorFilter) { fillPaint.setColorFilter(colorFilter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** From the settings: the next screen of TikTok comes up with the editor on it. */
+    // ---- Editor State & Lifecycle
+
+    public static boolean isEditing() { return editing; }
+
     public static void begin() {
+        Activity top = Watch.here();
+        if (top == null) top = Screen.now();
+        beginHere(top);
+    }
+
+    public static void beginHere(Activity activity) {
         load();
         editing = true;
-        Activity top = Watch.here();
-        if (top != null) attach(top);
+        if (activity != null) attach(activity);
     }
 
-    static void end() {
+    public static void end() {
         editing = false;
+        Activity top = Watch.here();
+        if (top != null) removeOverlay(top);
+        Activity now = Screen.now();
+        if (now != null && now != top) removeOverlay(now);
+    }
+
+    private static void removeOverlay(Activity activity) {
+        try {
+            View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
+            Overlay shown = overlayOn(decor);
+            if (shown != null && decor instanceof ViewGroup) ((ViewGroup) decor).removeView(shown);
+        } catch (Throwable ignored) {}
     }
 
     public static int count() {
@@ -481,33 +1087,22 @@ public final class ViewEditor {
         save();
     }
 
-    // ----------------------------------------------------------------- on each screen
-
     private static final class Watching implements ViewTreeObserver.OnGlobalLayoutListener, ViewTreeObserver.OnPreDrawListener {
         final WeakReference<View> decor;
         long looked;
         boolean owed;
         final Runnable later = new Runnable() {
-            @Override public void run() {
-                owed = false;
-                look();
-            }
+            @Override public void run() { owed = false; look(); }
         };
 
-        Watching(View decor) {
-            this.decor = new WeakReference<View>(decor);
-        }
+        Watching(View decor) { this.decor = new WeakReference<View>(decor); }
 
-        @Override
-        public void onGlobalLayout() {
+        @Override public void onGlobalLayout() {
             View view = decor.get();
             if (view == null || rules.isEmpty()) return;
             long now = SystemClock.uptimeMillis();
             if (now - looked < 90L) {
-                if (!owed) {
-                    owed = true;
-                    view.postDelayed(later, 100L);
-                }
+                if (!owed) { owed = true; view.postDelayed(later, 100L); }
                 return;
             }
             look();
@@ -517,25 +1112,19 @@ public final class ViewEditor {
             View view = decor.get();
             if (view == null || !view.isAttachedToWindow()) return;
             looked = SystemClock.uptimeMillis();
-            try {
-                walk(view, 0);
-            } catch (Throwable error) {
-                Diary.detail("view editor: " + error);
-            }
+            try { walk(view, 0); } catch (Throwable error) { Diary.detail("view editor: " + error); }
         }
 
-        @Override
-        public boolean onPreDraw() {
+        @Override public boolean onPreDraw() {
             if (!rules.isEmpty() && SystemClock.uptimeMillis() - looked >= 90L) look();
             frame();
             return true;
         }
     }
 
-    /** A screen came up: the rules are kept on it, and the editor is put over it if it is on. */
     static void attach(Activity activity) {
         try {
-            if (activity == null || activity.getClass().getName().startsWith("com.imbatok")) return;
+            if (activity == null || activity.getWindow() == null) return;
             load();
             View decor = activity.getWindow().getDecorView();
             if (decor.getTag(ONCE) == null) {
@@ -548,10 +1137,10 @@ public final class ViewEditor {
             Watching watching = (Watching) decor.getTag(ONCE);
             watching.look();
             Overlay shown = overlayOn(decor);
-            if (editing && shown == null) {
+            if (editing && shown == null && decor instanceof ViewGroup) {
                 ((ViewGroup) decor).addView(new Overlay(activity), new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            } else if (!editing && shown != null) {
+            } else if (!editing && shown != null && decor instanceof ViewGroup) {
                 ((ViewGroup) decor).removeView(shown);
             }
         } catch (Throwable error) {
@@ -568,202 +1157,242 @@ public final class ViewEditor {
         return null;
     }
 
-    // ------------------------------------------------------------------- the editor itself
+    // ---- Editor Grid & Shared Constants
 
-    private static final int PICK = 0, MOVE = 1, USE = 2;
+    static final int[] GRIDS = {0, 4, 8, 12, 16, 24};
+    static int grid;
+    static boolean guides;
+    static final int[] STEPS = {1, 5, 20};
+    static int stepAt;
+    static int rememberedMode = PICK;
+    static boolean collapsed;
 
-    // -------------------------------------------------------------- drawn icons
+    static final int INK = 0xFFEAE6F2, MUTED = 0xFFB8B2C8, DANGER = 0xFFF2B8B5;
 
-    private static final String UNDO = "M280-200v-80h284q63 0 109.5-40T720-420q0-60-46.5-100T564-560H312l104 104-56 56-200-200 200-200 56 56-104 104h252q97 0 166.5 63T800-420q0 94-69.5 157T564-200H280Z";
-    private static final String REDO = "M396-200q-97 0-166.5-63T160-420q0-94 69.5-157T396-640h252L544-744l56-56 200 200-200 200-56-56 104-104H396q-63 0-109.5 40T240-420q0 60 46.5 100T396-280h284v80H396Z";
-    private static final String MORE = "M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z";
-    private static final String LESS = "m296-345-56-56 240-240 240 240-56 56-184-184-184 184Z";
-    private static final String CHECK = "M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z";
-    private static final String UP = "M440-160v-487L216-423l-56-57 320-320 320 320-56 57-224-224v487h-80Z";
-    private static final String DOWN = "M440-800v487L216-537l-56 57 320 320 320-320-56-57-224 224v-487h-80Z";
-    private static final String LEFT = "m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z";
-    private static final String RIGHT = "M647-440H160v-80h487L423-744l56-56 320 320-320 320-56-56 224-224Z";
-    private static final String GRID = "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h133v-133H200v133Zm213 0h134v-133H413v133Zm214 0h133v-133H627v133ZM200-413h133v-134H200v134Zm213 0h134v-134H413v134Zm214 0h133v-134H627v134ZM200-627h133v-133H200v133Zm213 0h134v-133H413v133Zm214 0h133v-133H627v133Z";
-    private static final String FOCUS = "M480-360q-50 0-85-35t-35-85q0-50 35-85t85-35q50 0 85 35t35 85q0 50-35 85t-85 35ZM200-120q-33 0-56.5-23.5T120-200v-160h80v160h160v80H200Zm400 0v-80h160v-160h80v160q0 33-23.5 56.5T760-120H600ZM120-600v-160q0-33 23.5-56.5T200-840h160v80H200v160h-80Zm640 0v-160H600v-80h160q33 0 56.5 23.5T840-760v160h-80Z";
-    private static final String HOME = "M440-122q-121-15-200.5-105.5T160-440q0-66 26-126.5T260-672l57 57q-38 34-57.5 79T240-440q0 88 56 155.5T440-202v80Zm80 0v-80q87-16 143.5-83T720-440q0-100-70-170t-170-70h-3l44 44-56 56-140-140 140-140 56 56-44 44h3q134 0 227 93t93 227q0 121-79.5 211.5T520-122Z";
-    private static final String STEP = "M160-160v-80h640v80H160Zm0-160v-80h640v80H160Zm0-160v-80h640v80H160Zm0-160v-80h640v80H160Z";
-    private static final String BLANK = "M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Z";
-    private static final Map<String, Path> drawn = new HashMap<String, Path>();
+    // ---- Live Overlay + Top Floating Toolbar + ViewEditorSheet Host
 
-    private static synchronized Path pathOf(String data) {
-        Path known = drawn.get(data);
-        if (known != null) return known;
-        final Path path = new Path();
-        NavPlan.trace(data, new NavPlan.Pen() {
-            @Override public void move(float x, float y) { path.moveTo(x, y); }
-            @Override public void line(float x, float y) { path.lineTo(x, y); }
-            @Override public void curve(float x1, float y1, float x2, float y2, float x, float y) {
-                path.cubicTo(x1, y1, x2, y2, x, y);
-            }
-            @Override public void close() { path.close(); }
-        });
-        drawn.put(data, path);
-        return path;
-    }
-
-    private static Path gripPath() {
-        Path path = new Path();
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 2; col++) path.addCircle(360f + col * 240f, -720f + row * 240f, 62f, Path.Direction.CW);
-        }
-        return path;
-    }
-
-    /** A picture drawn from path data, in a box of 960. */
-    private static final class Icon extends View {
-        private final Path path;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        Icon(Context context, Path path, int colour) {
-            super(context);
-            this.path = path;
-            paint.setColor(colour);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            int side = Math.min(getWidth(), getHeight());
-            canvas.save();
-            canvas.translate((getWidth() - side) / 2f, (getHeight() - side) / 2f);
-            canvas.scale(side / 960f, side / 960f);
-            canvas.translate(0f, 960f);
-            canvas.drawPath(path, paint);
-            canvas.restore();
-        }
-    }
-
-    /** A box that is not taller than a share of the screen: a card with much in it scrolls. */
-    private static final class Capped extends android.widget.ScrollView {
-        private final int most;
-
-        Capped(Context context, int most) {
-            super(context);
-            this.most = most;
-            setOverScrollMode(OVER_SCROLL_NEVER);
-        }
-
-        @Override
-        protected void onMeasure(int widthSpec, int heightSpec) {
-            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(most, MeasureSpec.AT_MOST));
-        }
-    }
-
-    /** Where the card is, kept from one screen to the next: nothing before it is first moved. */
-    private static int cardX = -1, cardY = -1;
-    private static boolean collapsed;
-    /** How many squares across the grid has; the first is no grid at all. */
-    private static final int[] GRIDS = {0, 4, 8, 12, 16, 24};
-    private static int grid;
-    /** The chosen element's centre and the lines from its corners. */
-    private static boolean guides;
-    /** How far one press of an arrow moves the element, in dp. */
-    private static final int[] STEPS = {1, 5, 20};
-    private static int stepAt;
-    private static int remembered = PICK;
-
-    private static final int INK = 0xFFE6E0E9, MUTED = 0xFFCAC4D0, DANGER = 0xFFF2B8B5;
-
-    private static final class Overlay extends FrameLayout {
-        private final Activity activity;
-        private final float unit;
-        private final Paint frame = new Paint(Paint.ANTI_ALIAS_FLAG), glass = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final LinearLayout card;
+    static final class Overlay extends FrameLayout {
+        final Activity activity;
+        final float unit;
+        private final Paint frame = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glassHighlight = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thin = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final LinearLayout topBar;
+        final ViewEditorSheet sheet;
         private final int slop;
-        private int mode = remembered;
-        private final List<WeakReference<View>> hits = new ArrayList<WeakReference<View>>();
-        private int cursor;
+        int mode = rememberedMode;
+        final List<WeakReference<View>> hits = new ArrayList<WeakReference<View>>();
+        int cursor;
         private float lastX, lastY, downX, downY;
         private boolean moved;
         private float dragDx, dragDy, dragLeft, dragTop;
-        private final android.view.ScaleGestureDetector pinch;
+        private final ScaleGestureDetector pinch;
         private final int[] where = new int[2];
-        private final Rect box = new Rect();
+        final Rect box = new Rect();
 
         Overlay(Activity activity) {
             super(activity);
             this.activity = activity;
+            setTag(EDITOR_TAG, Boolean.TRUE);
             unit = activity.getResources().getDisplayMetrics().density;
             slop = ViewConfiguration.get(activity).getScaledTouchSlop();
             setWillNotDraw(false);
             frame.setStyle(Paint.Style.STROKE);
             frame.setStrokeWidth(2f * unit);
-            glass.setStyle(Paint.Style.FILL);
-            pinch = new android.view.ScaleGestureDetector(activity, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                @Override
-                public boolean onScaleBegin(android.view.ScaleGestureDetector d) {
+            glassHighlight.setStyle(Paint.Style.FILL);
+
+            pinch = new ScaleGestureDetector(activity, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScaleBegin(ScaleGestureDetector d) {
                     if (mode != MOVE || selected() == null) return false;
                     remember();
                     return true;
                 }
-
-                @Override
-                public boolean onScale(android.view.ScaleGestureDetector d) {
+                @Override public boolean onScale(ScaleGestureDetector d) {
                     View v = selected();
                     if (v == null) return false;
-                    Rule rule = ruleFor(v);
-                    rule.scale = Math.max(0.3f, Math.min(3f, rule.scale * d.getScaleFactor()));
+                    Rule rule = ruleForView(v);
+                    float next = Math.max(0.3f, Math.min(3f, rule.scaleX * d.getScaleFactor()));
+                    rule.scaleX = next;
+                    rule.scaleY = next;
                     refresh(rule);
                     invalidate();
                     return true;
                 }
-
-                @Override
-                public void onScaleEnd(android.view.ScaleGestureDetector d) {
+                @Override public void onScaleEnd(ScaleGestureDetector d) {
                     save();
-                    rebuild();
+                    sheet.refresh();
                 }
             });
-            card = new LinearLayout(activity);
-            card.setOrientation(LinearLayout.VERTICAL);
-            GradientDrawable back = new GradientDrawable();
-            back.setColor(0xF2211F26);
-            back.setCornerRadius(24f * unit);
-            card.setBackground(back);
-            card.setPadding(dp(12), dp(8), dp(12), dp(12));
-            card.setClickable(true);
-            addView(card, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            rebuild();
+
+            topBar = new LinearLayout(activity);
+            topBar.setOrientation(LinearLayout.HORIZONTAL);
+            topBar.setGravity(Gravity.CENTER_VERTICAL);
+            topBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+            GradientDrawable tbBg = new GradientDrawable();
+            tbBg.setColor(0xEB151822);
+            tbBg.setCornerRadius(dp(24));
+            tbBg.setStroke(Math.max(1, dp(1)), 0x30FFFFFF);
+            topBar.setBackground(tbBg);
+            if (Build.VERSION.SDK_INT >= 21) topBar.setElevation(dp(8));
+            topBar.setClickable(true);
+
+            FrameLayout.LayoutParams tbLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            tbLp.topMargin = statusInset() + dp(10);
+            tbLp.leftMargin = dp(8);
+            tbLp.rightMargin = dp(8);
+            addView(topBar, tbLp);
+
+            sheet = new ViewEditorSheet(activity, this);
+            FrameLayout.LayoutParams shLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            shLp.bottomMargin = navInset() + dp(8);
+            shLp.leftMargin = dp(8);
+            shLp.rightMargin = dp(8);
+            addView(sheet.root(), shLp);
+
+            rebuildTopBar();
+            sheet.refresh();
+            tagEditor(this);
         }
 
-        private int dp(float v) {
-            return Math.round(v * unit);
-        }
+        int dp(float v) { return Math.round(v * unit); }
+        int accent() { return Accent.colour() | 0xFF000000; }
 
-        private int accent() {
-            return Accent.colour() | 0xFF000000;
-        }
-
-        private View selected() {
+        View selected() {
             if (cursor < 0 || cursor >= hits.size()) return null;
             return hits.get(cursor).get();
         }
 
-        // ---- drawing the frame round what is chosen
+        void selectExact(View v) {
+            hits.clear();
+            cursor = 0;
+            if (v != null && !isEditorView(v)) hits.add(new WeakReference<View>(v));
+            rebuildTopBar();
+            sheet.refresh();
+            invalidate();
+        }
+
+        private int statusInset() {
+            try {
+                int id = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
+                if (id > 0) return activity.getResources().getDimensionPixelSize(id);
+            } catch (Throwable ignored) {}
+            return dp(28);
+        }
+
+        private int navInset() {
+            try {
+                int id = activity.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+                if (id > 0) return activity.getResources().getDimensionPixelSize(id);
+            } catch (Throwable ignored) {}
+            return dp(12);
+        }
+
+        void rebuildTopBar() {
+            topBar.removeAllViews();
+            String[] modes = {Local.of("Выбор"), Local.of("Двигать"), Local.of("Листать")};
+            for (int i = 0; i < modes.length; i++) {
+                final int m = i;
+                TextView pill = new TextView(activity);
+                pill.setText(modes[i]);
+                pill.setTextSize(11.5f);
+                pill.setSingleLine(true);
+                pill.setTypeface(Typeface.create("sans-serif-medium", mode == m ? Typeface.BOLD : Typeface.NORMAL));
+                pill.setTextColor(mode == m ? onColor(accent()) : INK);
+                pill.setPadding(dp(10), dp(6), dp(10), dp(6));
+                if (mode == m) {
+                    GradientDrawable on = new GradientDrawable();
+                    on.setColor(accent());
+                    on.setCornerRadius(dp(18));
+                    pill.setBackground(on);
+                }
+                pill.setOnClickListener(v -> {
+                    mode = m;
+                    rememberedMode = m;
+                    rebuildTopBar();
+                    invalidate();
+                });
+                topBar.addView(pill);
+            }
+
+            topBar.addView(topSep());
+            topBar.addView(topBtn("layers", Local.of("Дерево"), true, () -> sheet.openTreeDialog()));
+            topBar.addView(topBtn("restart", Local.of("Отмена"), canUndo(), () -> {
+                undo();
+                sheet.refresh();
+                invalidate();
+                rebuildTopBar();
+            }));
+            topBar.addView(topBtn("arrow_forward", Local.of("Повтор"), canRedo(), () -> {
+                redo();
+                sheet.refresh();
+                invalidate();
+                rebuildTopBar();
+            }));
+            topBar.addView(topBtn("view_compact", Local.of("Сетка"), true, () -> {
+                grid = (grid + 1) % GRIDS.length;
+                Toast.makeText(activity, GRIDS[grid] == 0 ? Local.of("Сетка выкл") : Local.of("Сетка ") + GRIDS[grid], Toast.LENGTH_SHORT).show();
+                invalidate();
+            }));
+            topBar.addView(topBtn("check", Local.of("Готово"), true, this::finish));
+            tagEditor(topBar);
+        }
+
+        private View topSep() {
+            View v = new View(activity);
+            v.setBackgroundColor(0x28FFFFFF);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(1, dp(1)), dp(18));
+            lp.setMargins(dp(4), 0, dp(4), 0);
+            v.setLayoutParams(lp);
+            return v;
+        }
+
+        private View topBtn(String glyph, String desc, boolean enabled, final Runnable action) {
+            FrameLayout box = new FrameLayout(activity);
+            ImageView iv = new ImageView(activity);
+            Drawable d = SettingsGlyph.make(glyph, enabled ? INK : MUTED);
+            iv.setImageDrawable(d);
+            box.addView(iv, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+            box.setAlpha(enabled ? 1f : 0.35f);
+            box.setContentDescription(desc);
+            if (enabled) box.setOnClickListener(v -> action.run());
+            box.setLayoutParams(new LinearLayout.LayoutParams(dp(32), dp(32)));
+            return box;
+        }
+
+        void finish() {
+            end();
+            ViewGroup parent = (ViewGroup) getParent();
+            if (parent != null) parent.removeView(this);
+        }
+
         @Override
         protected void onDraw(Canvas canvas) {
             drawGrid(canvas);
             View v = mode == USE ? null : selected();
             if (v == null || !v.isAttachedToWindow()) return;
-            int[] at = new int[2];
-            v.getLocationOnScreen(at);
-            getLocationOnScreen(where);
-            box.set(at[0] - where[0], at[1] - where[1], Math.round(at[0] - where[0] + v.getWidth() * v.getScaleX()),
-                    Math.round(at[1] - where[1] + v.getHeight() * v.getScaleY()));
-            glass.setColor((accent() & 0x00FFFFFF) | 0x33000000);
+            Rect at = boxOf(v);
+            box.set(at);
+            glassHighlight.setColor((accent() & 0x00FFFFFF) | 0x26000000);
             frame.setColor(accent());
-            canvas.drawRect(box, glass);
+            canvas.drawRect(box, glassHighlight);
             canvas.drawRect(box, frame);
             if (guides) drawGuides(canvas);
         }
 
-        private final Paint thin = new Paint(Paint.ANTI_ALIAS_FLAG), mark = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Rect boxOf(View v) {
+            int[] at = new int[2];
+            v.getLocationOnScreen(at);
+            getLocationOnScreen(where);
+            return new Rect(at[0] - where[0], at[1] - where[1],
+                    Math.round(at[0] - where[0] + v.getWidth() * v.getScaleX()),
+                    Math.round(at[1] - where[1] + v.getHeight() * v.getScaleY()));
+        }
 
-        /** Squares over the whole screen, so many across; nothing when the grid is off. */
         private void drawGrid(Canvas canvas) {
             int across = GRIDS[grid];
             if (across == 0 || getWidth() == 0) return;
@@ -771,7 +1400,6 @@ public final class ViewEditor {
             thin.setStyle(Paint.Style.STROKE);
             thin.setStrokeWidth(Math.max(1f, unit * 0.6f));
             for (int i = 1; i < across; i++) {
-                // the middle line a little stronger, the rest faint
                 thin.setColor(across % 2 == 0 && i == across / 2 ? 0x99FFFFFF : 0x40FFFFFF);
                 canvas.drawLine(i * cell, 0, i * cell, getHeight(), thin);
             }
@@ -784,23 +1412,19 @@ public final class ViewEditor {
             canvas.drawLine(0, getHeight() / 2f, getWidth(), getHeight() / 2f, thin);
         }
 
-        /** The chosen element's centre, and lines from its corners straight across and straight down the screen. */
         private void drawGuides(Canvas canvas) {
             int colour = accent();
             thin.setStyle(Paint.Style.STROKE);
             thin.setStrokeWidth(Math.max(1f, unit * 0.8f));
             thin.setColor((colour & 0x00FFFFFF) | 0xAA000000);
-            thin.setPathEffect(new android.graphics.DashPathEffect(new float[]{6f * unit, 4f * unit}, 0f));
-            // from every corner: at 90° (up and down the screen) and at 180° (across it)
+            thin.setPathEffect(new DashPathEffect(new float[]{6f * unit, 4f * unit}, 0f));
             canvas.drawLine(box.left, 0, box.left, getHeight(), thin);
             canvas.drawLine(box.right, 0, box.right, getHeight(), thin);
             canvas.drawLine(0, box.top, getWidth(), box.top, thin);
             canvas.drawLine(0, box.bottom, getWidth(), box.bottom, thin);
             thin.setPathEffect(null);
-            // the centre: a cross through it and a dot on it
             float cx = box.exactCenterX(), cy = box.exactCenterY();
             thin.setColor(colour);
-            thin.setStrokeWidth(Math.max(1f, unit));
             canvas.drawLine(cx, box.top, cx, box.bottom, thin);
             canvas.drawLine(box.left, cy, box.right, cy, thin);
             mark.setStyle(Paint.Style.FILL);
@@ -808,13 +1432,10 @@ public final class ViewEditor {
             canvas.drawCircle(cx, cy, 4.5f * unit, mark);
             mark.setColor(colour);
             canvas.drawCircle(cx, cy, 3f * unit, mark);
-            // where things are, in dp, beside the lines
             mark.setTextSize(10f * unit);
             mark.setFakeBoldText(true);
             label(canvas, Math.round(box.left / unit) + "", box.left + 3 * unit, 14 * unit);
-            label(canvas, Math.round(box.right / unit) + "", box.right + 3 * unit, 14 * unit);
             label(canvas, Math.round(box.top / unit) + "", 4 * unit, box.top - 3 * unit);
-            label(canvas, Math.round(box.bottom / unit) + "", 4 * unit, box.bottom + 12 * unit);
             label(canvas, Math.round(cx / unit) + ", " + Math.round(cy / unit), cx + 7 * unit, cy - 7 * unit);
         }
 
@@ -826,14 +1447,13 @@ public final class ViewEditor {
             canvas.drawText(words, x, y, mark);
         }
 
-        // ---- touches
         @Override
         public boolean onTouchEvent(MotionEvent e) {
             if (mode == USE) return false;
             int act = e.getActionMasked();
             if (mode == MOVE) {
-                if (act == MotionEvent.ACTION_DOWN) card.animate().alpha(0.2f).setDuration(120L).start();
-                else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) card.animate().alpha(1f).setDuration(160L).start();
+                if (act == MotionEvent.ACTION_DOWN) sheet.root().animate().alpha(0.18f).setDuration(120L).start();
+                else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) sheet.root().animate().alpha(1f).setDuration(150L).start();
                 pinch.onTouchEvent(e);
                 if (pinch.isInProgress()) {
                     moved = true;
@@ -857,8 +1477,7 @@ public final class ViewEditor {
                     if (mode == MOVE && moved) {
                         View v = selected();
                         if (v != null) {
-                            Rule rule = ruleFor(v);
-                            // one step back is the whole drag
+                            Rule rule = ruleForView(v);
                             if (!was) {
                                 remember();
                                 dragDx = rule.dx;
@@ -870,7 +1489,6 @@ public final class ViewEditor {
                             float wantX = e.getRawX() - downX, wantY = e.getRawY() - downY;
                             float cell = cell();
                             if (cell > 0f) {
-                                // with a grid the edge sticks to its lines
                                 wantX = nearestLine(dragLeft + wantX, cell) - dragLeft;
                                 wantY = nearestLine(dragTop + wantY, cell) - dragTop;
                             }
@@ -886,7 +1504,8 @@ public final class ViewEditor {
                 case MotionEvent.ACTION_UP:
                     if (mode == MOVE && moved) {
                         save();
-                        rebuild();
+                        sheet.refresh();
+                        rebuildTopBar();
                     }
                     if (mode == PICK && !moved) pick(e.getRawX(), e.getRawY());
                     return true;
@@ -895,7 +1514,6 @@ public final class ViewEditor {
             }
         }
 
-        /** Everything on the screen under a point, the topmost and smallest first. */
         private void pick(float x, float y) {
             hits.clear();
             cursor = 0;
@@ -904,411 +1522,41 @@ public final class ViewEditor {
                 ViewGroup group = (ViewGroup) root;
                 for (int i = group.getChildCount() - 1; i >= 0; i--) {
                     View child = group.getChildAt(i);
-                    if (child != this) collect(child, (int) x, (int) y, 0);
+                    if (child != this && !isEditorView(child)) collect(child, (int) x, (int) y, 0);
                 }
             }
-            // the smallest first: a view that covers the whole page is rarely what was meant
             final Rect size = new Rect();
             final Map<View, Long> area = new HashMap<View, Long>();
             for (WeakReference<View> hit : hits) {
                 View v = hit.get();
                 area.put(v, v != null && v.getGlobalVisibleRect(size) ? (long) size.width() * size.height() : Long.MAX_VALUE);
             }
-            java.util.Collections.sort(hits, (m, n) -> Long.compare(area.get(m.get()), area.get(n.get())));
-            rebuild();
+            Collections.sort(hits, (m, n) -> Long.compare(area.get(m.get()), area.get(n.get())));
+            sheet.refresh();
+            rebuildTopBar();
             invalidate();
         }
 
         private void collect(View v, int x, int y, int depth) {
-            if (depth > 60 || v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.02f) return;
+            if (depth > 60 || isEditorView(v) || v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.02f) return;
             if (!v.getGlobalVisibleRect(box) || !box.contains(x, y)) return;
             if (v instanceof ViewGroup) {
                 ViewGroup group = (ViewGroup) v;
                 for (int i = group.getChildCount() - 1; i >= 0; i--) collect(group.getChildAt(i), x, y, depth + 1);
             }
-            // not a container that is the whole screen: there is nothing to be had from those
             int w = getWidth(), h = getHeight();
             if (v.getWidth() >= w * 0.98f && v.getHeight() >= h * 0.98f) return;
             hits.add(new WeakReference<View>(v));
         }
 
-        private Rule ruleFor(View v) {
-            String key = keyOf(v);
-            Rule rule = ruleOf(v);
-            if (rule == null) {
-                rule = new Rule(key, lead(v));
-                rule.label = title(v);
-                rules.put(key, rule);
-                reindex();
-            }
-            tracked.put(v, rule);
-            return rule;
-        }
-
-        // ---- where the card is
-        private void place() {
-            FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) card.getLayoutParams();
-            int wide = getWidth() > 0 ? getWidth() : activity.getResources().getDisplayMetrics().widthPixels;
-            at.width = collapsed ? ViewGroup.LayoutParams.WRAP_CONTENT : Math.min(wide - dp(20), dp(380));
-            at.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            if (cardX < 0) {
-                at.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-                at.leftMargin = 0;
-                at.topMargin = 0;
-                at.bottomMargin = dp(30);
-            } else {
-                at.gravity = Gravity.TOP | Gravity.START;
-                at.leftMargin = cardX;
-                at.topMargin = cardY;
-                at.bottomMargin = 0;
-            }
-            card.setLayoutParams(at);
-            card.post(this::clampCard);
-        }
-
-        /** The card is not left where it cannot be reached. */
-        private void clampCard() {
-            if (cardX < 0 || card.getWidth() == 0 || getWidth() == 0) return;
-            int x = Math.max(0, Math.min(cardX, getWidth() - card.getWidth()));
-            int y = Math.max(0, Math.min(cardY, getHeight() - card.getHeight()));
-            if (x != cardX || y != cardY) {
-                cardX = x;
-                cardY = y;
-                FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) card.getLayoutParams();
-                at.leftMargin = x;
-                at.topMargin = y;
-                card.setLayoutParams(at);
-            }
-        }
-
-        /** Holding the top of the card, or the grip, moves it. */
-        private final View.OnTouchListener dragging = new View.OnTouchListener() {
-            float lx, ly;
-            boolean dragged;
-
-            @Override
-            public boolean onTouch(View header, MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        lx = e.getRawX();
-                        ly = e.getRawY();
-                        dragged = false;
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        if (!dragged && Math.abs(e.getRawX() - lx) < slop && Math.abs(e.getRawY() - ly) < slop) return true;
-                        dragged = true;
-                        if (cardX < 0) {
-                            cardX = card.getLeft();
-                            cardY = card.getTop();
-                            place();
-                        }
-                        cardX += Math.round(e.getRawX() - lx);
-                        cardY += Math.round(e.getRawY() - ly);
-                        lx = e.getRawX();
-                        ly = e.getRawY();
-                        FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) card.getLayoutParams();
-                        at.gravity = Gravity.TOP | Gravity.START;
-                        at.leftMargin = cardX;
-                        at.topMargin = cardY;
-                        at.bottomMargin = 0;
-                        card.setLayoutParams(at);
-                        clampCard();
-                        return true;
-                    default:
-                        return true;
-                }
-            }
-        };
-
-        // ---- the card
-        private void rebuild() {
-            card.removeAllViews();
-            card.addView(header());
-            if (!collapsed) card.addView(body());
-            place();
-        }
-
-        private View header() {
-            LinearLayout head = new LinearLayout(activity);
-            head.setOrientation(LinearLayout.HORIZONTAL);
-            head.setGravity(Gravity.CENTER_VERTICAL);
-            head.setOnTouchListener(dragging);
-            Icon grip = new Icon(activity, gripPath(), MUTED);
-            head.addView(grip, new LinearLayout.LayoutParams(dp(22), dp(32)));
-            if (collapsed) {
-                // a small bar: what is wanted most without opening the card
-                TextView which = button(modeName(mode), true, () -> mode(mode == PICK ? USE : PICK));
-                LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) which.getLayoutParams();
-                p.setMargins(dp(4), 0, dp(6), 0);
-                head.addView(which);
-            } else {
-                TextView title = text(Local.of("Редактор"), 16, INK, true);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                p.setMargins(dp(6), 0, dp(6), 0);
-                head.addView(title, p);
-            }
-            head.addView(iconButton(pathOf(UNDO), canUndo(), () -> {
-                undo();
-                rebuild();
-                invalidate();
-            }));
-            if (!collapsed) {
-                head.addView(iconButton(pathOf(REDO), canRedo(), () -> {
-                    redo();
-                    rebuild();
-                    invalidate();
-                }));
-            }
-            head.addView(iconButton(pathOf(collapsed ? LESS : MORE), true, () -> {
-                collapsed = !collapsed;
-                rebuild();
-            }));
-            if (collapsed) head.addView(iconButton(pathOf(CHECK), true, this::finish));
-            return head;
-        }
-
-        private void finish() {
-            end();
-            ViewGroup parent = (ViewGroup) getParent();
-            if (parent != null) parent.removeView(this);
-        }
-
-        private View body() {
-            LinearLayout body = new LinearLayout(activity);
-            body.setOrientation(LinearLayout.VERTICAL);
-            View v = selected();
-
-            // what a touch does now
-            body.addView(label(Local.of("РЕЖИМ")));
-            body.addView(segments());
-            body.addView(text(hint(), 12, MUTED, false, 2), spaced(0, 4));
-
-            if (v == null) {
-                body.addView(text(mode == USE ? "" : Local.of("Ничего не выбрано. Нажмите на любой элемент TikTok на экране."),
-                        13, INK, false, 3), spaced(0, 10));
-            } else {
-                body.addView(label(Local.of("ВЫБРАННЫЙ ЭЛЕМЕНТ")));
-                body.addView(tile(v));
-                LinearLayout acts = row();
-                acts.addView(button(Local.of("Скрыть"), false, () -> edit(r -> r.hidden = true)));
-                acts.addView(sizeControl());
-                body.addView(acts);
-                body.addView(label(Local.of("ПОЗИЦИЯ")));
-                body.addView(position(v));
-                LinearLayout paints = row();
-                if (v instanceof TextView) paints.addView(button(Local.of("Текст"), false, () -> colour(0)));
-                if (v.getBackground() != null) paints.addView(button(Local.of("Фон"), false, () -> colour(1)));
-                if (v instanceof ImageView) paints.addView(button(Local.of("Значок"), false, () -> colour(2)));
-                if (paints.getChildCount() > 0) {
-                    body.addView(label(Local.of("ЦВЕТ")));
-                    body.addView(paints);
-                }
-                Rule rule = ruleOf(v);
-                if (rule != null && !rule.empty()) {
-                    body.addView(spacer(8));
-                    TextView reset = button(Local.of("Вернуть элемент как был"), false, this::resetSelected);
-                    reset.setTextColor(DANGER);
-                    body.addView(reset);
-                }
-            }
-
-            body.addView(label(Local.of("СЕТКА")));
-            String[] grids = new String[GRIDS.length];
-            grids[0] = Local.of("Выкл");
-            for (int i = 1; i < GRIDS.length; i++) grids[i] = String.valueOf(GRIDS[i]);
-            body.addView(choice(pathOf(GRID), grids, grid, which -> {
-                grid = which;
-                rebuild();
-                invalidate();
-            }));
-            body.addView(toggle(pathOf(FOCUS), Local.of("Центр и линии от углов"), guides, () -> {
-                guides = !guides;
-                rebuild();
-                invalidate();
-            }));
-
-            body.addView(label(Local.of("ВСЁ ПРИЛОЖЕНИЕ")));
-            LinearLayout foot = row();
-            int hidden = 0;
-            for (Rule rule : rules.values()) if (!rule.empty()) hidden++;
-            foot.addView(button(Local.of("Изменённые") + (hidden > 0 ? " (" + hidden + ")" : ""), false, this::hiddenList));
-            foot.addView(button(Local.of("Сбросить всё"), false, this::askResetAll));
-            body.addView(foot);
-            body.addView(spacer(10));
-            TextView done = button(Local.of("Готово"), true, this::finish);
-            done.setPadding(dp(12), dp(11), dp(12), dp(11));
-            LinearLayout.LayoutParams fill = (LinearLayout.LayoutParams) done.getLayoutParams();
-            fill.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            fill.setMargins(0, 0, 0, 0);
-            body.addView(done);
-
-            Capped scroll = new Capped(activity, Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.62f));
-            scroll.addView(body);
-            return scroll;
-        }
-
-        private String modeName(int m) {
-            return m == PICK ? Local.of("Выбор") : m == MOVE ? Local.of("Сдвиг") : Local.of("Нажатие");
-        }
-
-        private String hint() {
-            if (mode == PICK) return Local.of("Нажмите на элемент на экране, чтобы выбрать его.");
-            if (mode == MOVE) return Local.of("Тяните выбранный элемент пальцем, куда нужно.");
-            return Local.of("Касания идут в TikTok: листайте и переходите на другие экраны. Правки остаются.");
-        }
-
-        /** The three modes as one control, the chosen one filled. */
-        private View segments() {
-            LinearLayout track = new LinearLayout(activity);
-            track.setOrientation(LinearLayout.HORIZONTAL);
-            GradientDrawable back = new GradientDrawable();
-            back.setCornerRadius(dp(22));
-            back.setColor(0x26FFFFFF);
-            track.setBackground(back);
-            track.setPadding(dp(3), dp(3), dp(3), dp(3));
-            String[] names = {Local.of("Выбрать"), Local.of("Сдвинуть"), Local.of("Нажимать")};
-            for (int i = 0; i < names.length; i++) {
-                final int which = i;
-                TextView t = new TextView(activity);
-                t.setText(names[i]);
-                t.setTextSize(13);
-                t.setGravity(Gravity.CENTER);
-                t.setSingleLine(true);
-                t.setTextColor(mode == i ? 0xFFFFFFFF : INK);
-                t.setPadding(dp(4), dp(9), dp(4), dp(9));
-                if (mode == i) {
-                    GradientDrawable on = new GradientDrawable();
-                    on.setCornerRadius(dp(19));
-                    on.setColor(accent());
-                    t.setBackground(on);
-                }
-                t.setOnClickListener(x -> mode(which));
-                track.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            }
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.topMargin = dp(4);
-            track.setLayoutParams(p);
-            return track;
-        }
-
-        /** What is chosen: its name, what it is, and a way through what lies under the finger. */
-        private View tile(View v) {
-            LinearLayout tile = new LinearLayout(activity);
-            tile.setOrientation(LinearLayout.HORIZONTAL);
-            tile.setGravity(Gravity.CENTER_VERTICAL);
-            tile.setPadding(dp(12), dp(8), dp(8), dp(8));
-            GradientDrawable back = new GradientDrawable();
-            back.setCornerRadius(dp(16));
-            back.setColor(0x1AFFFFFF);
-            tile.setBackground(back);
-            LinearLayout words = new LinearLayout(activity);
-            words.setOrientation(LinearLayout.VERTICAL);
-            Rule rule = ruleOf(v);
-            boolean changed = rule != null && !rule.empty();
-            words.addView(text(title(v) + (changed ? "  ●" : ""), 15, INK, true));
-            String name = v.getClass().getName();
-            words.addView(text(name.substring(name.lastIndexOf('.') + 1) + " · " + Math.round(v.getWidth() / unit)
-                    + "×" + Math.round(v.getHeight() / unit) + "dp" + (changed ? " · " + Local.of("изменён") : ""), 12, MUTED, false));
-            tile.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            if (hits.size() > 1) {
-                LinearLayout walk = new LinearLayout(activity);
-                walk.setOrientation(LinearLayout.VERTICAL);
-                walk.setGravity(Gravity.CENTER_HORIZONTAL);
-                LinearLayout arrows = new LinearLayout(activity);
-                arrows.addView(round(pathOf(DOWN), false, () -> step(-1)));
-                arrows.addView(round(pathOf(UP), false, () -> step(1)));
-                walk.addView(arrows);
-                walk.addView(text(Local.of("вложенный / родитель") + " " + (cursor + 1) + "/" + hits.size(), 10, MUTED, false));
-                tile.addView(walk);
-            }
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.topMargin = dp(4);
-            tile.setLayoutParams(p);
-            return tile;
-        }
-
-        /** Where the element is, in dp, and a cross of arrows that moves it by a step or from line to line of the grid. */
-        private View position(View v) {
-            LinearLayout box = new LinearLayout(activity);
-            box.setOrientation(LinearLayout.HORIZONTAL);
-            box.setGravity(Gravity.CENTER_VERTICAL);
-            Rect at = boxOf(v);
-            Rule rule = ruleOf(v);
-            float dx = rule == null ? 0f : rule.dx, dy = rule == null ? 0f : rule.dy;
-
-            LinearLayout words = new LinearLayout(activity);
-            words.setOrientation(LinearLayout.VERTICAL);
-            words.addView(figures("X", Math.round(at.left / unit), "Y", Math.round(at.top / unit)));
-            words.addView(text(Local.of("центр") + "  " + Math.round(at.exactCenterX() / unit) + ", "
-                    + Math.round(at.exactCenterY() / unit) + " dp", 12, MUTED, false), spaced(0, 6));
-            words.addView(text(Local.of("сдвиг") + "  " + Math.round(dx / unit) + ", " + Math.round(dy / unit) + " dp", 12, MUTED, false), spaced(0, 2));
-            box.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            // up on top; left, back to where it was, right; down below
-            LinearLayout pad = new LinearLayout(activity);
-            pad.setOrientation(LinearLayout.VERTICAL);
-            pad.setGravity(Gravity.CENTER_HORIZONTAL);
-            pad.addView(round(pathOf(UP), false, () -> nudge(0, -1)));
-            LinearLayout middle = new LinearLayout(activity);
-            middle.addView(round(pathOf(LEFT), false, () -> nudge(-1, 0)));
-            middle.addView(round(pathOf(HOME), true, () -> edit(r -> {
-                r.dx = 0f;
-                r.dy = 0f;
-            })));
-            middle.addView(round(pathOf(RIGHT), false, () -> nudge(1, 0)));
-            pad.addView(middle);
-            pad.addView(round(pathOf(DOWN), false, () -> nudge(0, 1)));
-            box.addView(pad);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.topMargin = dp(6);
-            box.setLayoutParams(p);
-
-            LinearLayout all = new LinearLayout(activity);
-            all.setOrientation(LinearLayout.VERTICAL);
-            all.addView(box);
-            if (GRIDS[grid] == 0) {
-                String[] steps = new String[STEPS.length];
-                for (int i = 0; i < STEPS.length; i++) steps[i] = STEPS[i] + " dp";
-                all.addView(choice(pathOf(STEP), steps, stepAt, which -> {
-                    stepAt = which;
-                    rebuild();
-                }));
-            } else {
-                all.addView(text(Local.of("Сдвиг идёт по линиям сетки"), 12, MUTED, false), spaced(0, 8));
-            }
-            return all;
-        }
-
-        /** Two numbers with their letters, the numbers large. */
-        private View figures(String a, int x, String b, int y) {
-            LinearLayout line = new LinearLayout(activity);
-            line.setGravity(Gravity.BOTTOM);
-            line.addView(text(a, 12, MUTED, true));
-            line.addView(text(" " + x, 20, INK, true));
-            TextView second = text(b, 12, MUTED, true);
-            second.setPadding(dp(14), 0, 0, 0);
-            line.addView(second);
-            line.addView(text(" " + y, 20, INK, true));
-            line.addView(text(" dp", 12, MUTED, false));
-            return line;
-        }
-
-        /** Where a view is on this overlay, as it is drawn. */
-        private Rect boxOf(View v) {
-            int[] at = new int[2];
-            v.getLocationOnScreen(at);
-            getLocationOnScreen(where);
-            return new Rect(at[0] - where[0], at[1] - where[1], Math.round(at[0] - where[0] + v.getWidth() * v.getScaleX()),
-                    Math.round(at[1] - where[1] + v.getHeight() * v.getScaleY()));
-        }
-
-        private float cell() {
+        float cell() {
             int across = GRIDS[grid];
             return across == 0 || getWidth() == 0 ? 0f : getWidth() / (float) across;
         }
 
-        /** One press of an arrow: with a grid, the edge goes to the next line of it; without, a step. */
-        private void nudge(int sx, int sy) {
+        private float nearestLine(float from, float cell) { return Math.round(from / cell) * cell; }
+
+        void nudge(int sx, int sy) {
             View v = selected();
             if (v == null) return;
             final float cell = cell();
@@ -1321,334 +1569,73 @@ public final class ViewEditor {
                 mx = sx * STEPS[stepAt] * unit;
                 my = sy * STEPS[stepAt] * unit;
             }
-            edit(r -> {
-                r.dx += mx;
-                r.dy += my;
-            });
+            edit(r -> { r.dx += mx; r.dy += my; });
         }
 
-        /** The next line of the grid from a place, one way or the other; a place already on a line goes to the one after. */
         private float nextLine(float from, int way, float cell) {
             double lines = from / cell;
             double next = way > 0 ? Math.floor(lines + 0.01) + 1 : Math.ceil(lines - 0.01) - 1;
             return (float) (next * cell);
         }
 
-        /** The nearest line of the grid to a place. */
-        private float nearestLine(float from, float cell) {
-            return Math.round(from / cell) * cell;
-        }
+        interface Change { void apply(Rule rule); }
 
-        /** A row of choices with an icon before it, the chosen one filled. */
-        private View choice(Path icon, String[] names, int chosen, final java.util.function.IntConsumer pick) {
-            LinearLayout line = new LinearLayout(activity);
-            line.setGravity(Gravity.CENTER_VERTICAL);
-            line.addView(new Icon(activity, icon, MUTED), new LinearLayout.LayoutParams(dp(20), dp(20)));
-            LinearLayout track = new LinearLayout(activity);
-            GradientDrawable back = new GradientDrawable();
-            back.setCornerRadius(dp(20));
-            back.setColor(0x26FFFFFF);
-            track.setBackground(back);
-            track.setPadding(dp(3), dp(3), dp(3), dp(3));
-            for (int i = 0; i < names.length; i++) {
-                final int which = i;
-                TextView t = new TextView(activity);
-                t.setText(names[i]);
-                t.setTextSize(12);
-                t.setGravity(Gravity.CENTER);
-                t.setSingleLine(true);
-                t.setTextColor(chosen == i ? 0xFFFFFFFF : INK);
-                t.setPadding(dp(2), dp(7), dp(2), dp(7));
-                if (chosen == i) {
-                    GradientDrawable on = new GradientDrawable();
-                    on.setCornerRadius(dp(17));
-                    on.setColor(accent());
-                    t.setBackground(on);
-                }
-                t.setOnClickListener(x -> pick.accept(which));
-                track.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            }
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            tp.leftMargin = dp(10);
-            line.addView(track, tp);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.topMargin = dp(8);
-            line.setLayoutParams(p);
-            return line;
-        }
-
-        /** A whole-width row with an icon, words and a mark for whether it is on. */
-        private View toggle(Path icon, String words, boolean on, final Runnable flip) {
-            LinearLayout line = new LinearLayout(activity);
-            line.setGravity(Gravity.CENTER_VERTICAL);
-            line.setPadding(dp(12), dp(10), dp(12), dp(10));
-            GradientDrawable back = new GradientDrawable();
-            back.setCornerRadius(dp(16));
-            back.setColor(on ? (accent() & 0x00FFFFFF) | 0x55000000 : 0x1AFFFFFF);
-            line.setBackground(back);
-            line.addView(new Icon(activity, icon, on ? 0xFFFFFFFF : MUTED), new LinearLayout.LayoutParams(dp(20), dp(20)));
-            TextView t = text(words, 13, INK, on);
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            tp.leftMargin = dp(10);
-            line.addView(t, tp);
-            line.addView(new Icon(activity, pathOf(on ? CHECK : BLANK), on ? 0xFFFFFFFF : MUTED), new LinearLayout.LayoutParams(dp(20), dp(20)));
-            line.setOnClickListener(x -> flip.run());
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.topMargin = dp(8);
-            line.setLayoutParams(p);
-            return line;
-        }
-
-        /** A round tonal button with an icon in it. */
-        private View round(Path icon, boolean strong, final Runnable action) {
-            FrameLayout b = new FrameLayout(activity);
-            GradientDrawable back = new GradientDrawable();
-            back.setShape(GradientDrawable.OVAL);
-            back.setColor(strong ? accent() : 0x26FFFFFF);
-            b.setBackground(back);
-            b.addView(new Icon(activity, icon, strong ? 0xFFFFFFFF : INK), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-            b.setOnClickListener(x -> action.run());
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(44));
-            p.setMargins(dp(2), dp(2), dp(2), dp(2));
-            b.setLayoutParams(p);
-            return b;
-        }
-
-        /** Smaller, the size it is, larger. */
-        private View sizeControl() {
-            View v = selected();
-            Rule rule = v == null ? null : ruleOf(v);
-            float now = rule == null ? 1f : rule.scale;
-            LinearLayout box = new LinearLayout(activity);
-            box.setGravity(Gravity.CENTER_VERTICAL);
-            box.addView(button("−", false, () -> edit(r -> r.scale = Math.max(0.3f, Math.round((r.scale - 0.1f) * 10f) / 10f))));
-            TextView size = text(String.format(java.util.Locale.US, "×%.1f", now), 13, INK, false);
-            size.setGravity(Gravity.CENTER);
-            box.addView(size, new LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.WRAP_CONTENT));
-            box.addView(button("+", false, () -> edit(r -> r.scale = Math.min(3f, Math.round((r.scale + 0.1f) * 10f) / 10f))));
-            return box;
-        }
-
-        private void step(int by) {
-            if (hits.isEmpty()) return;
-            cursor = (cursor + by + hits.size()) % hits.size();
-            rebuild();
-            invalidate();
-        }
-
-        private void mode(int next) {
-            mode = next;
-            remembered = next;
-            rebuild();
-            invalidate();
-        }
-
-        private interface Change {
-            void apply(Rule rule);
-        }
-
-        private void edit(Change change) {
+        void edit(Change change) {
             View v = selected();
             if (v == null) return;
             remember();
-            Rule rule = ruleFor(v);
+            Rule rule = ruleForView(v);
             change.apply(rule);
             refresh(rule);
             save();
-            rebuild();
+            sheet.refresh();
+            rebuildTopBar();
             invalidate();
         }
 
-        private void resetSelected() {
+        void editQuiet(Change change, boolean commit) {
+            View v = selected();
+            if (v == null) return;
+            if (commit) remember();
+            Rule rule = ruleForView(v);
+            change.apply(rule);
+            refresh(rule);
+            invalidate();
+            if (commit) {
+                save();
+                rebuildTopBar();
+            }
+        }
+
+        void step(int by) {
+            if (hits.isEmpty()) return;
+            cursor = (cursor + by + hits.size()) % hits.size();
+            sheet.refresh();
+            rebuildTopBar();
+            invalidate();
+        }
+
+        void resetSelected() {
             View v = selected();
             if (v == null) return;
             remember();
             Rule rule = ruleOf(v);
-            if (rule != null) rules.remove(rule.key);
             if (rule != null) {
+                rules.remove(rule.key);
                 reindex();
                 refresh(rule);
-                // the view that was chosen no longer answers to anything
                 release(v);
                 tracked.remove(v);
                 save();
             }
-            rebuild();
+            sheet.refresh();
+            rebuildTopBar();
             invalidate();
         }
 
-        private void hiddenList() {
-            final List<Rule> changed = new ArrayList<Rule>();
-            for (Rule rule : rules.values()) if (!rule.empty()) changed.add(rule);
-            if (changed.isEmpty()) {
-                Toast.makeText(activity, Local.of("Изменённых элементов нет"), Toast.LENGTH_SHORT).show();
-                return;
-            }
-            String[] names = new String[changed.size()];
-            for (int i = 0; i < names.length; i++) {
-                Rule rule = changed.get(i);
-                StringBuilder what = new StringBuilder();
-                if (rule.hidden) what.append(Local.of("скрыт")).append(' ');
-                if (rule.dx != 0f || rule.dy != 0f) what.append(Local.of("сдвинут")).append(' ');
-                if (rule.scale != 1f) what.append(Local.of("размер")).append(' ');
-                if (rule.text != null || rule.fill != null || rule.icon != null) what.append(Local.of("цвет"));
-                names[i] = rule.label + "  ·  " + what.toString().trim();
-            }
-            new AlertDialog.Builder(activity).setTitle(Local.of("Вернуть как было"))
-                    .setItems(names, (d, which) -> {
-                        remember();
-                        Rule rule = changed.get(which);
-                        rules.remove(rule.key);
-                        reindex();
-                        refresh(rule);
-                        save();
-                        rebuild();
-                        invalidate();
-                    }).setNegativeButton(Local.of("Закрыть"), null).show();
-        }
-
-        private void askResetAll() {
-            new AlertDialog.Builder(activity).setTitle(Local.of("Сбросить все правки интерфейса?"))
-                    .setMessage(Local.of("Это можно отменить кнопкой «назад» в шапке редактора."))
-                    .setPositiveButton(Local.of("Сбросить"), (d, w) -> {
-                        resetAll();
-                        hits.clear();
-                        rebuild();
-                        invalidate();
-                    }).setNegativeButton(Local.of("Отмена"), null).show();
-        }
-
-        // ---- colours
-        private static final int[] SWATCHES = {0xFFFFFFFF, 0xFF000000, 0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047,
-                0xFF1E88E5, 0xFF8E24AA, 0xFFEC407A, 0xFF9E9E9E};
-
-        private void colour(final int which) {
-            final View v = selected();
-            if (v == null) return;
-            LinearLayout body = new LinearLayout(activity);
-            body.setOrientation(LinearLayout.VERTICAL);
-            body.setPadding(dp(20), dp(8), dp(20), 0);
-            final EditText hex = new EditText(activity);
-            hex.setHint("#RRGGBB");
-            hex.setSingleLine(true);
-            HorizontalScrollView scroll = new HorizontalScrollView(activity);
-            LinearLayout swatches = new LinearLayout(activity);
-            scroll.addView(swatches);
-            for (final int c : SWATCHES) {
-                View dot = new View(activity);
-                GradientDrawable d = new GradientDrawable();
-                d.setShape(GradientDrawable.OVAL);
-                d.setColor(c);
-                d.setStroke(dp(1), 0x66888888);
-                dot.setBackground(d);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(40), dp(40));
-                p.setMargins(0, dp(8), dp(10), dp(8));
-                dot.setOnClickListener(x -> hex.setText(String.format(java.util.Locale.US, "#%06X", c & 0xFFFFFF)));
-                swatches.addView(dot, p);
-            }
-            body.addView(scroll);
-            body.addView(hex);
-            final String[] labels = {Local.of("Цвет текста"), Local.of("Цвет фона"), Local.of("Цвет значка")};
-            new AlertDialog.Builder(activity).setTitle(labels[which]).setView(body)
-                    .setPositiveButton(Local.of("Применить"), (d, w) -> {
-                        try {
-                            final int c = Color.parseColor(hex.getText().toString().trim()) | 0xFF000000;
-                            edit(r -> {
-                                if (which == 0) r.text = c;
-                                else if (which == 1) r.fill = c;
-                                else r.icon = c;
-                            });
-                        } catch (Throwable wrong) {
-                            Toast.makeText(activity, Local.of("Нужен цвет вида #RRGGBB"), Toast.LENGTH_SHORT).show();
-                        }
-                    })
-                    .setNeutralButton(Local.of("Убрать цвет"), (d, w) -> {
-                        edit(r -> {
-                            if (which == 0) r.text = null;
-                            else if (which == 1) r.fill = null;
-                            else r.icon = null;
-                        });
-                        // what the view was painted before is given back at once
-                        release(v);
-                        View again = selected();
-                        Rule rule = again == null ? null : ruleOf(again);
-                        if (rule != null) enforce(again, rule);
-                    })
-                    .setNegativeButton(Local.of("Отмена"), null).show();
-        }
-
-        // ---- the pieces of the card
-        private LinearLayout row() {
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(6), 0, 0);
-            return row;
-        }
-
-        private View spacer(int height) {
-            View gap = new View(activity);
-            gap.setLayoutParams(new LinearLayout.LayoutParams(1, dp(height)));
-            return gap;
-        }
-
-        private LinearLayout.LayoutParams spaced(int left, int top) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.setMargins(dp(left), dp(top), 0, 0);
-            return p;
-        }
-
-        /** The small capitals over a group of controls. */
-        private TextView label(String words) {
-            TextView t = text(words, 11, MUTED, true);
-            t.setLetterSpacing(0.08f);
-            t.setPadding(dp(2), dp(12), 0, 0);
-            return t;
-        }
-
-        private TextView text(String words, float sp, int colour, boolean bold) {
-            return text(words, sp, colour, bold, 1);
-        }
-
-        private TextView text(String words, float sp, int colour, boolean bold, int lines) {
-            TextView t = new TextView(activity);
-            t.setText(words);
-            t.setTextSize(sp);
-            t.setTextColor(colour);
-            if (bold) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            if (lines == 1) t.setSingleLine(true);
-            else t.setMaxLines(lines);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            return t;
-        }
-
-        private View iconButton(Path path, boolean live, final Runnable action) {
-            FrameLayout box = new FrameLayout(activity);
-            box.addView(new Icon(activity, path, INK), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-            box.setAlpha(live ? 1f : 0.3f);
-            if (live) box.setOnClickListener(x -> action.run());
-            box.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
-            return box;
-        }
-
-        private TextView button(String label, boolean strong, final Runnable action) {
-            TextView t = new TextView(activity);
-            t.setText(label);
-            t.setTextSize(13);
-            t.setGravity(Gravity.CENTER);
-            t.setSingleLine(true);
-            t.setTextColor(strong ? 0xFFFFFFFF : INK);
-            t.setPadding(dp(14), dp(9), dp(14), dp(9));
-            GradientDrawable d = new GradientDrawable();
-            d.setCornerRadius(dp(20));
-            d.setColor(strong ? accent() : 0x33FFFFFF);
-            t.setBackground(d);
-            t.setOnClickListener(x -> action.run());
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.setMargins(0, 0, dp(6), 0);
-            t.setLayoutParams(p);
-            return t;
+        private static int onColor(int c) {
+            int l = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000;
+            return l > 155 ? 0xFF14151A : 0xFFFFFFFF;
         }
     }
 }

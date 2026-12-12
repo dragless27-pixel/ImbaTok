@@ -11,7 +11,7 @@ import java.util.Locale;
 
 /**
  * An interface style: what Material 3, Liquid Glass and Fluent are made of, as
- * numbers, so that anybody can make another in a .mtui file.
+ * numbers, so that anybody can make another in an .imbastyle file.
  *
  * A style starts from one of the three ("base"), which decides what the
  * surfaces are made of (solid, refracting glass, or blurred acrylic) and how
@@ -21,17 +21,17 @@ import java.util.Locale;
  * The three built-in styles are these same numbers with the values the mod
  * always had, so choosing one of them looks exactly as before.
  *
- * A .mtui is JSON and runs nothing. It is written up in docs/mtui.md.
+ * An .imbastyle package is JSON and runs nothing.
  */
 final class UiStyle {
 
     static final int MD3 = 0, GLASS = 1, FLUENT = 2;
     static final int FORMAT = 1;
-    static final String EXTENSION = "mtui";
+    static final String EXTENSION = "imbastyle";
     private static final String[] BASES = {"md3", "glass", "fluent"};
     private static final int MOST_BYTES = 32 * 1024;
 
-    /** "md3", "glass", "fluent", or "custom:" and the id of an installed file. */
+    /** "md3" (Expressive 3), "material_you" (Material You), "glass", "fluent", or "custom:<id>". */
     final String key, name, author, description;
     final int base, controls;
     /** Corners in dp: cards and groups, rows inside a group, sheets, small pieces; bar -1 is a pill. */
@@ -60,13 +60,17 @@ final class UiStyle {
         this.neutral = neutral; this.cardLift = cardLift;
     }
 
-    // Three modern UI paradigms: Depth Bento (One UI 7), Liquid Glass (iOS 26), Spatial Dark (VisionOS)
-    static final UiStyle MATERIAL = new UiStyle("md3", "Depth Bento (One UI 7)", "", "", MD3, MD3,
-            26, 12, 28, 22, -1, 6, 1.45f, .24f, 1f, .065f, .003f, 0, 300, 1.6f, .985f, false, .06f);
-    static final UiStyle LIQUID = new UiStyle("glass", "Liquid Glass (iOS 26)", "", "", GLASS, GLASS,
-            26, 8, 28, 24, -1, 4, 1.6f, .24f, 1.15f, .075f, .003f, 26, 300, 1.6f, 1.025f, false, .05f);
-    static final UiStyle ACRYLIC = new UiStyle("fluent", "Spatial Dark (VisionOS)", "", "", FLUENT, FLUENT,
-            22, 10, 24, 14, 20, 6, 1.4f, .36f, .85f, .04f, .004f, 14, 240, 1.2f, .992f, true, .07f);
+    // Four built-in UI paradigms: Material 3 Expressive, Material You, Liquid Glass, Spatial Dark
+    static final UiStyle EXPRESSIVE = new UiStyle("md3", "Material 3 Expressive", "", "", MD3, MD3,
+            28, 12, 30, 22, -1, 5, 1.15f, .16f, 1.15f, .075f, .002f, 0, 320, 1.85f, .975f, false, .06f);
+    /** Alias kept for runtime tests and backwards callers. */
+    static final UiStyle MATERIAL = EXPRESSIVE;
+    static final UiStyle MATERIAL_YOU = new UiStyle("material_you", "Material You", "", "", MD3, MD3,
+            18, 8, 24, 16, 24, 4, 1.10f, .16f, 1.0f, .06f, .002f, 0, 220, 0f, .99f, false, .05f);
+    static final UiStyle LIQUID = new UiStyle("glass", "Liquid Glass", "", "", GLASS, GLASS,
+            26, 10, 30, 22, -1, 5, 1.15f, .14f, 1.25f, .09f, .002f, 24, 300, 1.55f, 1.022f, false, .05f);
+    static final UiStyle ACRYLIC = new UiStyle("fluent", "Spatial Dark", "", "", FLUENT, FLUENT,
+            22, 10, 26, 14, 20, 5, 1.35f, .34f, .88f, .04f, .004f, 14, 240, 1.2f, .992f, true, .07f);
 
     static UiStyle builtIn(int base) {
         return base == GLASS ? LIQUID : base == FLUENT ? ACRYLIC : MATERIAL;
@@ -90,7 +94,7 @@ final class UiStyle {
         } catch (Throwable error) {
             throw new Refused(Text.UI_FILE_NOT_JSON);
         }
-        int format = json.optInt("mtui", -1);
+        int format = json.has("imbastyle") ? json.optInt("imbastyle", -1) : json.optInt("mtui", -1);
         if (format < 1) throw new Refused(Text.UI_FILE_NOT_UI);
         if (format > FORMAT) throw new Refused(Text.UI_FILE_NEWER);
         String name = json.optString("name", "").trim();
@@ -160,7 +164,7 @@ final class UiStyle {
     String json() {
         try {
             JSONObject json = new JSONObject();
-            json.put("mtui", FORMAT);
+            json.put("imbastyle", FORMAT);
             json.put("name", custom(key) ? name : name + " (" + Text.UI_FILE_COPY + ")");
             json.put("author", author);
             json.put("description", description);

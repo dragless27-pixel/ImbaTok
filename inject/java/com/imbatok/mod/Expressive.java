@@ -394,7 +394,7 @@ final class Expressive {
                 badgeBox.set(cx-radius,cy-radius,cx+radius,cy+radius);
                 java.util.Arrays.fill(badgeCorners,dp(getContext(),4));
                 path.reset();path.addRoundRect(badgeBox,badgeCorners,Path.Direction.CW);
-            }else if(Design.controlsGlass()){
+            }else if(Design.controlsGlass() || Design.isMaterialYou()){
                 path.reset();path.addCircle(cx,cy,radius,Path.Direction.CW);
             }else shape(path, kind, cx, cy, radius, 1f, state * 360f / LOBES[kind]);
             paint.setColor(Design.controlsFluent()?mix(0x007f7f7f,0x187f7f7f,state):mix(fillOff, fillOn, state));

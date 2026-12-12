@@ -24,7 +24,7 @@ import java.util.ArrayList;
 
 /**
  * Letters that spring in as they are typed, letters that fly off as they are deleted, and a cursor
- * that glides after the text. Ported from LotusTok (@saintcursed) and done again.
+ * that glides after the text. Rewritten cleanly for ImbaTok Studio.
  *
  * Only the box that has the focus is looked after: it is found when the focus comes to it, not by
  * walking the screen. TikTok's text is left as it is laid out; a letter just typed is made clear for

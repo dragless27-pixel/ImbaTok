@@ -177,9 +177,9 @@ final class Local {
         add("Анимация набора", "Анімація набору", "Typing animation");
         add("Буквы появляются плавно, пока вы печатаете, в комментариях и сообщениях.", "Літери з'являються плавно, поки ви друкуєте, у коментарях і повідомленнях.", "Letters appear smoothly as you type, in comments and messages.");
         add("Анимация набора текста", "Анімація набору тексту", "Typing animation");
-        add("Буквы появляются с размытием, курсор плывёт, стёртое рассыпается. Анимация от @mihailkotovski и @mishabotov.",
-                "Літери з'являються з розмиттям, курсор пливе, стерте розсипається. Анімація від @mihailkotovski і @mishabotov.",
-                "Letters fade in with a blur, the cursor glides, erased letters crumble. Animation by @mihailkotovski and @mishabotov.");
+        add("Буквы появляются с размытием, курсор плывёт, стёртое рассыпается. Нативная плавная анимация ввода.",
+                "Літери з'являються з розмиттям, курсор пливе, стерте розсипається. Нативна плавна анімація введення.",
+                "Letters fade in with blur, the cursor glides, erased letters crumble. Smooth native typing animation.");
         add("Настроить анимацию", "Налаштувати анімацію", "Set up the animation");
         add("Цвет акцента", "Колір акценту", "Accent colour");
         add("Страна невыученных уроков", "Країна невивчених уроків", "Land of Unlearned Lessons");
@@ -293,7 +293,7 @@ final class Local {
         add("Сбросить все правки", "Скинути всі правки", "Reset every change");
         add("Папки в личных сообщениях", "Папки в особистих повідомленнях", "Folders in direct messages");
         add("Добавить чат в папку: долгое нажатие на чат, «Добавить в папку».", "Додати чат до папки: довге натискання на чат, «Додати до папки».", "To put a chat in a folder: long-press it, then “Add to folder”.");
-        add("Автор LotusTok: призрак, папки, редактор интерфейса, анимация набора и другое", "Автор LotusTok: привид, папки, редактор інтерфейсу, анімація набору та інше", "Made LotusTok: the ghost, folders, the interface editor, the typing animation and more");
+        add("Призрак, папки, редактор интерфейса, анимация набора и другое", "Привид, папки, редактор інтерфейсу, анімація набору та інше", "Ghost mode, folders, live UI editor, typing animation and more");
         add("Плагин для ImbaTok: из него призрак и длинные комментарии", "Плагін для ImbaTok: з нього привид і довгі коментарі", "A ImbaTok plugin: the ghost and long comments come from it");
         add("Часть дизайна ImbaTok", "Частина дизайну ImbaTok", "Some of the ImbaTok design");
         add("Код плагина не удалось разобрать: ",
@@ -1128,8 +1128,8 @@ final class Local {
         add("Гламурная",
                 "Гламурна",
                 "Glamour");
-        add("Толстый тилкайо",
-                "Товстий тілкайо",
-                "Fat tilcayo");
+        add("Маскот ImbaTok",
+                "Маскот ImbaTok",
+                "ImbaTok mascot");
     }
 }
