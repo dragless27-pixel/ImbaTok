@@ -1,8 +1,8 @@
 {
-  "version": "3.0.1",
-  "title": "Studio Polish",
-  "url": "https://github.com/dragless27-pixel/ImbaTok/releases/download/v3.0.1/imbatok.apk",
-  "notes": "ImbaTok 3.0.1 Studio Polish: fixed custom Like icon persistence during animations, non-blocking Free UI Editor with pinned Save & Exit button, disabled default profile banner, themed Typing Animation screen, rounded app icon previews, and collapsible Design Studio accordions.",
-  "notes_ru": "ImbaTok 3.0.1 Studio Polish: исправлен слетавший кастомный лайк, неблокирующий свободный редактор с постоянной кнопкой «Готово/Сохранить», убран фиолетовый баннер профиля по умолчанию, настройка анимации букв в теме ImbaTok, скруглённые превью иконок и оптимизированная вкладка «Дизайн» с аккордеонами.",
-  "notes_uk": "ImbaTok 3.0.1 Studio Polish: виправлено злітання кастомного лайку, неблокуючий вільний редактор з постійною кнопкою «Готово/Зберегти», прибрано фіолетовий банер профілю за замовчуванням, налаштування анімації тексту в темі ImbaTok, заокруглені прев'ю іконок та оптимізована вкладка «Дизайн»."
+  "version": "3.0.2",
+  "title": "New Year Edition",
+  "url": "https://github.com/dragless27-pixel/ImbaTok/releases/download/v3.0.2/imbatok.apk",
+  "notes": "ImbaTok 3.0.2 New Year Edition: festive New Year theme & icon, fixed Free UI Editor attach, removed false restart banner, added feed auto-scroll, session timer/break reminder, accidental back guard, FLAG_SECURE screenshot shield, Story stealth, and Studio PIN lock.",
+  "notes_ru": "ImbaTok 3.0.2 New Year Edition: праздничная новогодняя тема и иконка, исправлен свободный редактор, убран ложный баннер перезапуска, добавлены автопрокрутка ленты, счётчик сессии с напоминанием о перерыве, защита выхода, запрет скриншотов (FLAG_SECURE), невидимка для историй и PIN-код на настройки.",
+  "notes_uk": "ImbaTok 3.0.2 New Year Edition: святкова новорічна тема та іконка, виправлено вільний редактор, прибрано хибний банер перезапуску, додано автопрокрутку стрічки, таймер сесії, захист від скриншотів (FLAG_SECURE), невидимку для сторіс та PIN-код."
 }

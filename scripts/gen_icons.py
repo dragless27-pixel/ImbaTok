@@ -229,6 +229,23 @@ def main() -> None:
     fg_neon_glow = fg_white.filter(ImageFilter.GaussianBlur(radius=10))
     fg_pulse = Image.alpha_composite(fg_neon_glow, fg_white)
     assert_centered(fg_pulse, "neon_pulse_fg")
+    # 7. New Year Edition (midnight winter sapphire glow + symmetric golden starlight sparkles)
+    bg_new_year = make_glow_bg(SZ, (10, 26, 54), (245, 196, 81, 68))
+    sparkle = Image.new("RGBA", (SZ, SZ), (0, 0, 0, 0))
+    sp_draw = ImageDraw.Draw(sparkle)
+    c = SZ // 2
+    for dx, dy, rad, col in (
+        (-112, -112, 6, (255, 244, 196, 220)),
+        (112, -112, 6, (255, 244, 196, 220)),
+        (-112, 112, 6, (255, 244, 196, 220)),
+        (112, 112, 6, (255, 244, 196, 220)),
+        (0, -138, 5, (255, 255, 255, 210)),
+        (0, 138, 5, (255, 255, 255, 210)),
+        (-138, 0, 5, (255, 255, 255, 210)),
+        (138, 0, 5, (255, 255, 255, 210)),
+    ):
+        sp_draw.ellipse((c + dx - rad, c + dy - rad, c + dx + rad, c + dy + rad), fill=col)
+    bg_new_year = Image.alpha_composite(bg_new_year, sparkle)
 
     SETS = [
         ("classic", bg_classic, fg_neon, fg_white),
@@ -237,6 +254,7 @@ def main() -> None:
         ("liquid_glass", bg_glass, fg_glass, fg_white),
         ("amoled", bg_amoled, fg_white, fg_white),
         ("neon_pulse", bg_neon, fg_pulse, fg_white),
+        ("new_year", bg_new_year, fg_white, fg_white),
     ]
 
     launcher_dir = os.path.join(ROOT, "icons", "launcher")

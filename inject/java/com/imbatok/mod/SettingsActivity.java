@@ -90,12 +90,11 @@ public class SettingsActivity extends Activity {
     //  External Contracts
     // =========================================================================
 
+    private static volatile boolean restartPending = false;
+    private boolean pinUnlocked = false;
+
     static void restartOwed() {
-        try {
-            Context c = ImbaTok.context();
-            if (c != null) c.getSharedPreferences(ImbaTok.PREFS, MODE_PRIVATE)
-                    .edit().putBoolean(KEY_RESTART_PENDING, true).apply();
-        } catch (Throwable ignored) {}
+        restartPending = true;
     }
 
     void accountAppearanceChanged() {
@@ -118,11 +117,7 @@ public class SettingsActivity extends Activity {
     }
 
     private boolean isRestartPending() {
-        try {
-            return getSharedPreferences(ImbaTok.PREFS, MODE_PRIVATE).getBoolean(KEY_RESTART_PENDING, false);
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return restartPending;
     }
 
     // =========================================================================
@@ -170,13 +165,36 @@ public class SettingsActivity extends Activity {
         openStats(getIntent());
         openPluginFile(getIntent());
         openStyleFile(getIntent());
-        rebuild();
-
-        if (getIntent().getBooleanExtra("imbatok_tutorial", false)) {
-            root.postDelayed(() -> Tutorial.show(this), 320L);
+        String pin = ImbaFeatures.pinCode();
+        if (pin.isEmpty() || pinUnlocked) {
+            rebuild();
+            if (getIntent().getBooleanExtra("imbatok_tutorial", false)) {
+                root.postDelayed(() -> Tutorial.show(this), 320L);
+            } else {
+                root.postDelayed(() -> CrashReports.maybePromptPending(this), 420L);
+            }
         } else {
-            root.postDelayed(() -> CrashReports.maybePromptPending(this), 420L);
+            showPinLockDialog(pin);
         }
+    }
+
+    private void showPinLockDialog(final String expectedPin) {
+        column.removeAllViews();
+        Panel p = Panel.with(this, skin, Local.of("Вход в ImbaTok Studio"));
+        p.text(Local.of("Введите установленный PIN-код для доступа к настройкам"));
+        final EditText pinField = p.field("PIN");
+        pinField.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        p.primary(Local.of("Открыть"), () -> {
+            if (expectedPin.equals(pinField.getText().toString().trim())) {
+                pinUnlocked = true;
+                rebuild();
+            } else {
+                Toast.makeText(this, Local.of("Неверный PIN-код"), Toast.LENGTH_SHORT).show();
+                finish();
+            }
+        });
+        p.quiet(Text.CANCEL, this::finish);
+        p.show();
     }
 
     @Override
@@ -625,8 +643,9 @@ public class SettingsActivity extends Activity {
 
         TextView heroDesc = new TextView(this);
         int editedCount = ViewEditor.count();
-        heroDesc.setText(Local.of("Активный стиль: ") + Design.name()
-                + (editedCount > 0 ? Local.of(" • Изменено элементов: ") + editedCount : Local.of(" • Меняй форму, размер и стекло любой кнопки")));
+        heroDesc.setText(Local.of("Стиль: ") + Design.name()
+                + Local.of(" • Сессия: ") + ImbaFeatures.sessionMinutes() + Local.of(" мин")
+                + (editedCount > 0 ? Local.of(" • Правок UI: ") + editedCount : ""));
         heroDesc.setTextColor(skin.muted());
         heroDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         LinearLayout.LayoutParams hdLp = new LinearLayout.LayoutParams(
@@ -1392,6 +1411,28 @@ public class SettingsActivity extends Activity {
         ghostBox.addView(toggleRow("account_circle", Local.of("Не отмечаться в просмотрах профилей"), null,
                 Ghost.on(Ghost.PROFILES), on -> Ghost.set(Ghost.PROFILES, on)));
         ghostBox.addView(divider());
+        ghostBox.addView(toggleRow("eye_off", Local.of("Анонимный просмотр Историй (Stories)"), null,
+                Ghost.on(Ghost.STORIES), on -> Ghost.set(Ghost.STORIES, on)));
+        ghostBox.addView(divider());
+        ghostBox.addView(toggleRow("shield", Local.of("Запрет скриншотов и скрытие превью"),
+                Local.of("Защищает экран в недавних приложениях (FLAG_SECURE)"),
+                ImbaFeatures.flagSecureEnabled(), on -> ImbaFeatures.setFlagSecure(this, on)));
+        ghostBox.addView(divider());
+        String curPin = ImbaFeatures.pinCode();
+        ghostBox.addView(actionRow("fingerprint", Local.of("PIN-код на вход в ImbaTok Studio"),
+                curPin.isEmpty() ? Local.of("Выключен") : Local.of("Установлен (••••)"), () -> {
+                    Panel pp = Panel.with(this, skin, Local.of("PIN-код ImbaTok"));
+                    pp.text(Local.of("Оставьте поле пустым, чтобы отключить PIN."));
+                    final EditText pf = pp.field(Local.of("Например 1234"));
+                    pf.setInputType(InputType.TYPE_CLASS_NUMBER);
+                    pf.setText(ImbaFeatures.pinCode());
+                    pp.primary(Local.of("Сохранить"), () -> {
+                        ImbaFeatures.setPinCode(pf.getText().toString());
+                        rebuild();
+                    });
+                    pp.show();
+                }));
+        ghostBox.addView(divider());
         ghostBox.addView(toggleRow("schedule", Text.STREAK_AUTO,
                 Local.of("Расписание: ") + StreakSchedule.label(), Streaks.isEnabled(),
                 on -> { Streaks.setEnabled(on); if (on) StreakAlarm.schedule(this, false); rebuild(); }));
@@ -1404,6 +1445,40 @@ public class SettingsActivity extends Activity {
         ghostBox.addView(actionRow("repeat", Local.of("Удалить все мои репосты"), null,
                 () -> RepostPurge.begin(this)));
         column.addView(wrapCard(ghostBox));
+
+        // 3 New Useful Studio Features
+        column.addView(sectionHeader(Local.of("Удобство и Автоматизация")));
+        LinearLayout utilBox = cardContainer(false);
+        int[] scrollSecs = {0, 15, 30, 45, 60};
+        String[] scrollLabels = {Local.of("Автопрокрутка выкл"), "15с", "30с", "45с", "60с"};
+        int scrollIdx = 0;
+        int curScroll = ImbaFeatures.autoScrollSec();
+        for (int i = 0; i < scrollSecs.length; i++) if (scrollSecs[i] == curScroll) scrollIdx = i;
+        utilBox.addView(StudioComponents.chipFlow(this, skin, a, scrollLabels, scrollIdx, idx -> {
+            ImbaFeatures.setAutoScrollSec(scrollSecs[idx]);
+            rebuild();
+        }));
+        utilBox.addView(divider());
+        int[] breakMins = {0, 30, 60, 90};
+        String[] breakLabels = {Local.of("Перерыв выкл"), "30 мин", "60 мин", "90 мин"};
+        int breakIdx = 0;
+        int curBreak = ImbaFeatures.breakReminderMin();
+        for (int i = 0; i < breakMins.length; i++) if (breakMins[i] == curBreak) breakIdx = i;
+        utilBox.addView(StudioComponents.chipFlow(this, skin, a, breakLabels, breakIdx, idx -> {
+            ImbaFeatures.setBreakReminderMin(breakMins[idx]);
+            rebuild();
+        }));
+        utilBox.addView(divider());
+        utilBox.addView(toggleRow("shield", Local.of("Подтверждение выхода «Назад»"),
+                Local.of("Защита от случайного закрытия ленты"),
+                ImbaFeatures.doubleBackEnabled(), ImbaFeatures::setDoubleBackEnabled));
+        utilBox.addView(divider());
+        utilBox.addView(actionRow("restart", Local.of("Быстрая очистка кэша журнала UI"),
+                Local.of("Сейчас в сессии: ") + ImbaFeatures.sessionMinutes() + Local.of(" мин"), () -> {
+                    Diary.clear();
+                    Toast.makeText(this, Local.of("Журнал и кэш очищены"), Toast.LENGTH_SHORT).show();
+                }));
+        column.addView(wrapCard(utilBox));
 
         // Notifications
         column.addView(sectionHeader(Text.NOTIFICATIONS));

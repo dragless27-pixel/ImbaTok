@@ -267,7 +267,7 @@ public final class Themes {
         forget();
     }
 
-    static final int PRESET_COUNT = 9;
+    static final int PRESET_COUNT = 10;
 
     static String presetName(int chosen) {
         switch (chosen) {
@@ -280,6 +280,7 @@ public final class Themes {
             case 6: return Local.of("Нордический лёд");
             case 7: return Local.of("Изумруд");
             case 8: return Local.of("Сакура");
+            case 9: return Local.of("Новый год \u2744");
             default: return Local.of("Тема");
         }
     }
@@ -287,15 +288,15 @@ public final class Themes {
     /** [background, card, accent, text] for visual preview circles in Theme Studio. */
     static int[] presetPreview(int chosen, boolean dark) {
         int bg = presetBackground(chosen, dark);
-        int accent = presetAccent(chosen);
+        int accent = presetAccent(chosen, dark);
         if (accent == 0) accent = Accent.TIKTOK;
         int text = presetText(chosen, dark);
-        int card = Expressive.mix(bg, dark ? 0xFFFFFFFF : 0xFF000000, 0.08f);
+        int card = Expressive.mix(bg, dark ? 0xFFFFFFFF : 0xFF000000, chosen == 9 ? 0.11f : 0.08f);
         return new int[]{bg, card, accent, text};
     }
 
     /** The accent each ready theme brings. */
-    private static int presetAccent(int chosen) {
+    private static int presetAccent(int chosen, boolean dark) {
         switch (chosen) {
             case 1: return 0xFF3B82F6;
             case 2: return 0xFFFF4FA3;
@@ -305,6 +306,7 @@ public final class Themes {
             case 6: return 0xFF60A5FA;
             case 7: return 0xFF10B981;
             case 8: return 0xFFF472B6;
+            case 9: return dark ? 0xFFF5C451 : 0xFFD62839;
             default: return 0;
         }
     }
@@ -320,6 +322,7 @@ public final class Themes {
                 case 6: return 0xFF111827;
                 case 7: return 0xFF071A14;
                 case 8: return 0xFF1E101B;
+                case 9: return 0xFF081426;
                 default: return 0xFF12141E;
             }
         } else {
@@ -332,37 +335,39 @@ public final class Themes {
                 case 6: return 0xFFF1F5F9;
                 case 7: return 0xFFECFDF5;
                 case 8: return 0xFFFDF2F8;
+                case 9: return 0xFFF2F7FF;
                 default: return 0xFFF8F9FC;
             }
         }
     }
 
     private static int presetText(int chosen, boolean dark) {
-        if (dark) return 0xFFF8FAFC;
+        if (dark) return chosen == 9 ? 0xFFF4F8FF : 0xFFF8FAFC;
         switch (chosen) {
             case 2: return 0xFF2A1240;
             case 4: return 0xFF1A103D;
             case 7: return 0xFF064E3B;
             case 8: return 0xFF500724;
+            case 9: return 0xFF0F1E36;
             default: return 0xFF111827;
         }
     }
 
-    /** Apply one of the curated ready themes (with gradients on sunset/neon/aurora). */
+    /** Apply one of the curated ready themes (with gradients on sunset/neon/aurora/new year). */
     public static void preset(int chosen) {
         boolean dark = isDark();
         int background = presetBackground(chosen, dark);
         int text = presetText(chosen, dark);
         // a ready theme is the whole look: its own accent, and no role colours left over from before
         AppearanceColors.reset();
-        Accent.set(presetAccent(chosen));
+        Accent.set(presetAccent(chosen, dark));
         SharedPreferences p = prefs();
         if (p != null) p.edit().putBoolean(KEY_ON, true)
                 .putBoolean(KEY_MATERIAL, false)
                 .putBoolean(KEY_AMOLED, chosen == 3 && dark)
                 .putInt(modeKey(KEY_BACKGROUND, dark), background)
                 .putInt(modeKey(KEY_TEXT, dark), text)
-                .putInt(KEY_STRENGTH, 100).putBoolean(KEY_GRADIENT, chosen == 2 || chosen == 4 || chosen == 5).putInt(KEY_PRESET, chosen).apply();
+                .putInt(KEY_STRENGTH, 100).putBoolean(KEY_GRADIENT, chosen == 2 || chosen == 4 || chosen == 5 || chosen == 9).putInt(KEY_PRESET, chosen).apply();
         forget();
     }
 

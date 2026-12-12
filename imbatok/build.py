@@ -652,7 +652,7 @@ class Build:
 
     # --------------------------------------------------------- the icons
 
-    #: All 6 shipped adaptive icons (classic first as the default look)
+    #: All 7 shipped adaptive icons (classic first as the default look)
     ICONS = [
         ("classic", "ImbaTok Classic"),
         ("light", "ImbaTok Light"),
@@ -660,6 +660,7 @@ class Build:
         ("liquid_glass", "Liquid Glass"),
         ("amoled", "AMOLED Black"),
         ("neon_pulse", "Neon Pulse"),
+        ("new_year", "Новый год"),
     ]
 
     ICON_PACKAGE = 0x30
@@ -772,6 +773,7 @@ class Build:
             "liquid_glass": 0xFF141928,
             "amoled": 0xFF000000,
             "neon_pulse": 0xFF2B0A52,
+            "new_year": 0xFF0A1A36,
         }
         for index, (key, _label) in enumerate(self.ICONS):
             # Only a 48px mdpi rounded PNG fallback in mipmap (no xxxhdpi square PNG!)

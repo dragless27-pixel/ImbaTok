@@ -1043,15 +1043,21 @@ public final class ViewEditor {
     public static boolean isEditing() { return editing; }
 
     public static void begin() {
+        load();
+        editing = true;
+        collapsed = true;
+        rememberedMode = PICK;
         Activity top = Watch.here();
-        if (top == null) top = Screen.now();
-        beginHere(top);
+        if (top != null && !(top instanceof SettingsActivity)) {
+            attach(top);
+        }
     }
 
     public static void beginHere(Activity activity) {
         load();
         editing = true;
         collapsed = true;
+        rememberedMode = PICK;
         if (activity != null) attach(activity);
     }
 
@@ -1139,8 +1145,10 @@ public final class ViewEditor {
             watching.look();
             Overlay shown = overlayOn(decor);
             if (editing && shown == null && decor instanceof ViewGroup) {
-                ((ViewGroup) decor).addView(new Overlay(activity), new FrameLayout.LayoutParams(
+                Overlay ov = new Overlay(activity);
+                ((ViewGroup) decor).addView(ov, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                decor.post(ViewEditor::frame);
             } else if (!editing && shown != null && decor instanceof ViewGroup) {
                 ((ViewGroup) decor).removeView(shown);
             }

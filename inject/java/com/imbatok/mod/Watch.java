@@ -54,6 +54,7 @@ public final class Watch implements Application.ActivityLifecycleCallbacks {
             ChatFolders.attach(activity);
             InboxClean.attach(activity);
             ViewEditor.attach(activity);
+            ImbaFeatures.onActivityResumed(activity);
             Ghost.resumed(activity);
             TextAnim.resumed(activity);
             MotionBlur.attach(activity);
@@ -64,6 +65,7 @@ public final class Watch implements Application.ActivityLifecycleCallbacks {
     @Override
     public void onActivityPaused(Activity activity) {
         if (!Version.LITE) Ghost.paused(activity);
+        ImbaFeatures.onActivityPaused(activity);
         if (here.get() == activity) {
             here = new java.lang.ref.WeakReference<Activity>(null);
         }
